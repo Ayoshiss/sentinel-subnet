@@ -29,7 +29,7 @@ from sentinel.chain import discover_miners, has_validator_permit
 from sentinel.registry_source import RegistrySource
 from sentinel.validating import MinerEvaluator, MinerTarget
 from sentinel.validating.scoring import DEFAULT_LATENCY_CEILING_MS
-from sentinel.validating.weights import set_weights
+from sentinel.validating.weights import apply_burn, set_weights
 
 logger = logging.getLogger("sentinel.validator")
 
@@ -62,30 +62,41 @@ async def one_round(st, args, wallet, evaluator, source) -> None:
     if tdx is not None:
         evaluator.tdx_mrtd, evaluator.tdx_db_cert = tdx
 
+    burn = getattr(args, "burn", 0.0)
+    burn_uid = getattr(args, "burn_uid", 0)
+
     miners = await discover_miners(st, args.netuid, exclude_hotkeys=[val_hotkey])
+    miner_weights: dict[int, float] = {}
     if not miners:
         logger.info("no miners advertising an endpoint yet")
-        return
+        if burn <= 0:
+            return
+    else:
+        outcomes = evaluator.evaluate_round([
+            MinerTarget(uid=m.uid, hotkey_ss58=m.hotkey_ss58, base_url=m.base_url)
+            for m in miners
+        ])
 
-    outcomes = evaluator.evaluate_round([
-        MinerTarget(uid=m.uid, hotkey_ss58=m.hotkey_ss58, base_url=m.base_url)
-        for m in miners
-    ])
+        for o in outcomes:
+            s = o.scores
+            logger.info(
+                "uid=%-3d attest=%.2f latency=%.2f correct=%.2f cache=%.2f nonce=%.2f weight=%.4f%s",
+                o.uid, s.attestation, s.latency, s.correctness, s.cache_hygiene,
+                s.nonce_discipline, o.weight, f"  error={o.error}" if o.error else "",
+            )
+        miner_weights = MinerEvaluator.weights_from(outcomes)
 
-    for o in outcomes:
-        s = o.scores
-        logger.info(
-            "uid=%-3d attest=%.2f latency=%.2f correct=%.2f cache=%.2f nonce=%.2f weight=%.4f%s",
-            o.uid, s.attestation, s.latency, s.correctness, s.cache_hygiene,
-            s.nonce_discipline, o.weight, f"  error={o.error}" if o.error else "",
-        )
-
-    weights = MinerEvaluator.weights_from(outcomes)
+    # Miners are still scored at 100% burn: the checks keep running, and the
+    # scores are what the monthly burn review is decided on.
+    weights = apply_burn(miner_weights, burn, burn_uid)
     if not any(weights.values()):
         # Every miner failed. Submitting a uniform distribution would reward
         # them all equally for failing, which is worse than submitting nothing.
         logger.warning("every miner scored zero; not submitting weights")
         return
+    if burn > 0:
+        logger.info("burn %.0f%%: uid %d gets %.4f of this round's weight",
+                    burn * 100, burn_uid, weights.get(burn_uid, 0.0))
 
     if not await has_validator_permit(st, args.netuid, val_hotkey):
         # Worth checking each round rather than once at startup: permits move
@@ -196,10 +207,19 @@ if __name__ == "__main__":
     # same miner differently, and Yuma penalises whichever one disagrees with
     # consensus. Change it only if the subnet changes it for everyone.
     p.add_argument("--latency-ceiling-ms", type=float, default=DEFAULT_LATENCY_CEILING_MS)
+    # The share of miner emission sent to --burn-uid instead of to miners. Set
+    # by agreement with the subnet owner, so it is a flag, not a constant: the
+    # monthly review changes this number and nothing else.
+    p.add_argument("--burn", type=float, default=0.0,
+                   help="fraction of weight burned via --burn-uid, 0 to 1 (1 = burn everything)")
+    p.add_argument("--burn-uid", type=int, default=0,
+                   help="uid that receives the burned weight: the subnet owner's hotkey, uid 0 on 78")
     p.add_argument("--once", action="store_true", help="run one round and exit")
     p.add_argument("--dry-run", action="store_true",
                    help="score and print, but do not submit weights")
     args = p.parse_args()
+    if not 0.0 <= args.burn <= 1.0:
+        p.error("--burn must be between 0 and 1")
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"

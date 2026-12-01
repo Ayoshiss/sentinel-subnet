@@ -217,3 +217,70 @@ def test_tdx_firmware_and_certificate_also_come_from_the_registry(rv, monkeypatc
     asyncio.run(rv.one_round(FakeChain(), args(), WALLET, evaluator, source))
     assert evaluator.tdx_mrtd == {"ef" * 48}
     assert evaluator.tdx_db_cert == (b"cert",)
+
+
+# Burn: the share of miner emission sent to the owner's uid instead of miners.
+
+from sentinel.validating.weights import apply_burn
+
+
+def run_burn(rv, monkeypatch, *, miners, outcomes, burn, burn_uid=0, permit=True) -> Spy:
+    spy = Spy()
+
+    async def fake_discover(st, netuid, exclude_hotkeys=None):
+        return miners
+
+    async def fake_permit(st, netuid, hotkey):
+        return permit
+
+    monkeypatch.setattr(rv, "discover_miners", fake_discover)
+    monkeypatch.setattr(rv, "has_validator_permit", fake_permit)
+    monkeypatch.setattr(rv, "set_weights", spy)
+    monkeypatch.setattr(bittensor, "resolve_signer", lambda w, role: "signer")
+    evaluator = SimpleNamespace(evaluate_round=lambda targets: outcomes)
+    asyncio.run(rv.one_round(FakeChain(), args(burn=burn, burn_uid=burn_uid), WALLET, evaluator, FakeSource()))
+    return spy
+
+
+def test_full_burn_sends_every_bit_of_weight_to_the_owner_uid(rv, monkeypatch):
+    """Month one on 78: miners are scored, but nothing is paid out."""
+    spy = run_burn(rv, monkeypatch, miners=[miner(1), miner(2)],
+                   outcomes=[outcome(1), outcome(2)], burn=1.0)
+    assert spy.calls[0]["weights"] == {0: 1.0}
+
+
+def test_partial_burn_splits_the_rest_by_score(rv, monkeypatch):
+    spy = run_burn(rv, monkeypatch, miners=[miner(1), miner(2)],
+                   outcomes=[outcome(1), outcome(2)], burn=0.7)
+    w = spy.calls[0]["weights"]
+    assert w[0] == pytest.approx(0.7)
+    assert w[1] + w[2] == pytest.approx(0.3)
+    assert sum(w.values()) == pytest.approx(1.0)
+
+
+def test_burn_still_submits_when_no_miner_is_serving(rv, monkeypatch):
+    """Otherwise the validator goes quiet and the owner row looks inactive."""
+    spy = run_burn(rv, monkeypatch, miners=[], outcomes=[], burn=1.0)
+    assert spy.calls[0]["weights"] == {0: 1.0}
+
+
+def test_burn_with_every_miner_failing_burns_everything(rv, monkeypatch):
+    """Nothing was earned, so nothing is paid; it is burned instead."""
+    spy = run_burn(rv, monkeypatch, miners=[miner(1)],
+                   outcomes=[outcome(1, attestation=0.0)], burn=0.5)
+    assert spy.calls[0]["weights"] == {0: 1.0}
+
+
+def test_zero_burn_is_the_old_behaviour():
+    assert apply_burn({1: 2.0, 2: 2.0}, 0.0, 0) == {1: 0.5, 2: 0.5}
+    assert apply_burn({1: 0.0}, 0.0, 0) == {}
+
+
+def test_the_burn_uid_is_never_paid_as_a_miner():
+    """If the owner uid were also scored as a miner, it must not get paid twice."""
+    assert apply_burn({0: 5.0, 1: 1.0}, 0.5, 0) == {1: 0.5, 0: 0.5}
+
+
+def test_burn_outside_zero_to_one_is_refused():
+    with pytest.raises(ValueError):
+        apply_burn({1: 1.0}, 1.5, 0)

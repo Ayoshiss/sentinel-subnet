@@ -39,6 +39,34 @@ def to_uids_and_weights(weights: Mapping[int, float]) -> tuple[list[int], list[f
     return uids, [max(0.0, float(weights[uid])) for uid in uids]
 
 
+def apply_burn(
+    miner_weights: Mapping[int, float], burn: float, burn_uid: int
+) -> dict[int, float]:
+    """Send `burn` of the weight to `burn_uid` and split the rest across miners by score.
+
+    On a subnet the owner's uid is the burn address: miner emission the
+    validators direct to it is burned by the chain rather than paid out. When
+    the validator *is* the owner's hotkey, that is a self-weight, and Yuma keeps
+    the owner's self-weight while masking everyone else's, so this still burns.
+
+    With a positive burn and no miner earning anything, the whole row goes to
+    `burn_uid`: nothing was earned, so everything is burned. With no burn and no
+    miner earning anything the result is empty, and the caller submits nothing,
+    as before.
+    """
+    if not 0.0 <= burn <= 1.0:
+        raise ValueError(f"burn must be between 0 and 1, got {burn}")
+    paid = {uid: max(0.0, float(w)) for uid, w in miner_weights.items() if uid != burn_uid}
+    total = sum(paid.values())
+    out: dict[int, float] = {}
+    if total > 0 and burn < 1.0:
+        out = {uid: (1.0 - burn) * w / total for uid, w in paid.items() if w > 0}
+    burned = burn if total > 0 else (1.0 if burn > 0 else 0.0)
+    if burned > 0:
+        out[burn_uid] = burned
+    return out
+
+
 async def set_weights(
     subtensor: Any,
     signer: Any,
