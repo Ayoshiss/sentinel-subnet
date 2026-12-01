@@ -9,9 +9,14 @@ Read the next two sections before paying for anything.
 
 ## What you are signing up for
 
-**Netuid 554 is on Bittensor testnet. There are no emissions.** Nothing here
-earns. The reason to run one is to test the design and tell us what breaks.
-Testnet miners can be subsidised; get in touch before paying for one yourself.
+**Sentinel is subnet 78 on Bittensor mainnet.** Miner emissions are 100%
+burned for now (uid 0 gets all incentive; check it on the metagraph), so a
+miner earns nothing yet. The burn comes down as independent miners join and
+the scoring holds up with more than one of them. Get in touch before paying
+for a machine, so we can tell you where that stands.
+
+**Netuid 554 on testnet** stays as the test network for 78. Every command
+below works there with `--netuid 554 --network test`.
 
 **A Sentinel miner needs an Intel TDX machine.** The validator checks a quote
 signed by the processor, so spare capacity of any other kind scores zero. These
@@ -46,7 +51,7 @@ is public.
   change takes effect 720 blocks (about 2.4 hours) after it is published.
 
 On the subnet the miner holds the test database's credential itself. That is
-fine for testnet data and not for a customer's: a customer runs their own key
+fine for test data and not for a customer's: a customer runs their own key
 server, see `docs/pilot-install.md`.
 
 ---
@@ -59,8 +64,9 @@ server, see `docs/pilot-install.md`.
 - **Access to the image.** Send us the Google account you use with `gcloud`.
   We share the current release with it and reply with the image project.
 - Python 3.11+ locally.
-- A Bittensor wallet with a little testnet TAO. Registration burn is about
-  τ0.0005, so a faucet drip is plenty.
+- A Bittensor wallet with TAO for the registration burn. The minimum is
+  τ0.5 and it rises with demand. Check the current value with
+  `btcli subnets burn-cost --netuid 78 --network finney`.
 
 ---
 
@@ -76,14 +82,14 @@ python3 -m venv .venv
 You need it on your laptop for the approved values, the checker and publishing
 your endpoint. Nothing from it is copied to the miner.
 
-## 2. Create a hotkey and register it on 554
+## 2. Create a hotkey and register it on 78
 
 ```bash
 .venv/bin/btcli wallet new-hotkey --wallet <your-wallet> --wallet-hotkey sentinel-miner
 ```
 
 ```bash
-.venv/bin/btcli subnet register --netuid 554 --network test --wallet <your-wallet> --hotkey sentinel-miner
+.venv/bin/btcli subnet register --netuid 78 --network finney --wallet <your-wallet> --hotkey sentinel-miner
 ```
 
 Note the ss58 address it prints.
@@ -103,9 +109,12 @@ its list (step 4).
 
 ## 4. Write the configuration
 
-The miner refuses anyone not on `allow_hotkey`. Put the subnet's validators
-there (uid 0 is in `TESTNET.md`; check the metagraph for others with a validator
-permit), plus the checker address from step 6.
+The miner refuses anyone not on `allow_hotkey`. Put the validators that run
+Sentinel there, plus the checker address from step 6. On 78 that is the
+Sentinel validator, which runs as the subnet owner hotkey (uid 0,
+`5EptHKWioJ3j4UnVcraXdnKhhQonvXgiGGR4UK7AcVqzg5kz`). Other uids with a
+validator permit do not run Sentinel yet; ask in the channel before adding
+one. On testnet 554 use `5H5uDA7TRyisfPLgRJaFYhVZEQ7mhKPb2mZJVwSw6UvKo3RV`.
 
 ```bash
 .venv/bin/python - <<'EOF'
@@ -117,7 +126,7 @@ config = {
     "measurement": release["measurement"],
     "tdx_mrtd": reg["tdx"]["mrtd"],
     "tdx_db_cert_b64": base64.b64encode(open("image/secureboot/db.der", "rb").read()).decode(),
-    "allow_hotkey": ["5H5uDA7TRyisfPLgRJaFYhVZEQ7mhKPb2mZJVwSw6UvKo3RV"],
+    "allow_hotkey": ["5EptHKWioJ3j4UnVcraXdnKhhQonvXgiGGR4UK7AcVqzg5kz"],
     "no_allow_validators": True,
 }
 json.dump(config, open("miner-config.json", "w"), indent=1)
@@ -191,7 +200,7 @@ Read the new fingerprint from the serial log and run the check again. You want
 From your laptop, where the wallet lives:
 
 ```bash
-.venv/bin/python scripts/publish_axon.py --netuid 554 --network test \
+.venv/bin/python scripts/publish_axon.py --netuid 78 --network finney \
   --wallet <your-wallet> --hotkey sentinel-miner --ip <your address> --port 8091
 ```
 
@@ -201,11 +210,12 @@ on address changes only.
 ## 8. Confirm the validator scores you
 
 ```bash
-.venv/bin/btcli subnets metagraph 554 --network test
+.venv/bin/btcli subnets metagraph 78 --network finney
 ```
 
-A round runs about every 22 minutes. After one or two, your uid should carry
-weight. If it doesn't, tell us your uid and we'll read the validator's log.
+A round runs about every 22 minutes. While the burn is at 100% your uid gets
+no incentive even when it passes, so ask in the channel and we'll read the
+validator's log for your uid's attestation and correctness scores.
 
 ---
 
@@ -243,8 +253,9 @@ the validator, check its hotkey against the metagraph.
 **`answered from broker ..., not ours`** from `check_miner`. The fingerprint is
 from an earlier boot. Read the current one from the serial log.
 
-**Nothing discovers you.** Almost always the wrong network. 554 is testnet, so
-every command needs `--network test`.
+**Nothing discovers you.** Almost always the wrong network. 78 is mainnet
+(`--network finney`); 554 is testnet (`--network test`). Every command needs
+the one you registered on.
 
 ---
 
