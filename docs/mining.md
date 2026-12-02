@@ -61,8 +61,9 @@ server, see `docs/pilot-install.md`.
 - A Google Cloud project with billing enabled, and `gcloud` logged in to it.
   TDX `c3` machines are in a limited set of zones; these steps use
   `us-central1-a`.
-- **Access to the image.** Send us the Google account you use with `gcloud`.
-  We share the current release with it and reply with the image project.
+- **Access to the image.** Apply at https://sentinelsubnet.com/mine with the
+  Google account you use with `gcloud`. We share the current release with it
+  and reply with the image project. This step goes away once the image is public.
 - Python 3.11+ locally.
 - A Bittensor wallet with TAO for the registration burn. The minimum is
   τ0.5 and it rises with demand. Check the current value with
