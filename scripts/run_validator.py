@@ -86,6 +86,19 @@ async def one_round(st, args, wallet, evaluator, source) -> None:
             )
         miner_weights = MinerEvaluator.weights_from(outcomes)
 
+        # Scored, never paid. The subnet team's own miner is checked every round
+        # and counts in the correctness consensus like anyone else, but takes no
+        # share of released emission: its weight is dropped here and the rest
+        # is split across the other miners. Matched by hotkey, so a re-register
+        # under a new uid stays unpaid.
+        unpaid = set(getattr(args, "no_reward_hotkey", None) or [])
+        held = [o.uid for o in outcomes if o.hotkey_ss58 in unpaid and o.uid in miner_weights]
+        for uid in held:
+            miner_weights.pop(uid)
+        if held:
+            logger.info("scored but unpaid (team miner): uid %s",
+                        ", ".join(str(u) for u in sorted(held)))
+
     # Miners are still scored at 100% burn: the checks keep running, and the
     # scores are what the monthly burn review is decided on.
     weights = apply_burn(miner_weights, burn, burn_uid)
@@ -214,6 +227,9 @@ if __name__ == "__main__":
                    help="fraction of weight burned via --burn-uid, 0 to 1 (1 = burn everything)")
     p.add_argument("--burn-uid", type=int, default=0,
                    help="uid that receives the burned weight: the subnet owner's hotkey, uid 0 on 78")
+    p.add_argument("--no-reward-hotkey", action="append", default=[], metavar="SS58",
+                   help="miner hotkey that is scored but never paid (the team's own "
+                        "miner); repeatable")
     p.add_argument("--once", action="store_true", help="run one round and exit")
     p.add_argument("--dry-run", action="store_true",
                    help="score and print, but do not submit weights")

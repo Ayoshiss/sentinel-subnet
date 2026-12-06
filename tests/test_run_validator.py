@@ -224,7 +224,8 @@ def test_tdx_firmware_and_certificate_also_come_from_the_registry(rv, monkeypatc
 from sentinel.validating.weights import apply_burn
 
 
-def run_burn(rv, monkeypatch, *, miners, outcomes, burn, burn_uid=0, permit=True) -> Spy:
+def run_burn(rv, monkeypatch, *, miners, outcomes, burn, burn_uid=0, permit=True,
+             scored=None, **extra) -> Spy:
     spy = Spy()
 
     async def fake_discover(st, netuid, exclude_hotkeys=None):
@@ -237,9 +238,44 @@ def run_burn(rv, monkeypatch, *, miners, outcomes, burn, burn_uid=0, permit=True
     monkeypatch.setattr(rv, "has_validator_permit", fake_permit)
     monkeypatch.setattr(rv, "set_weights", spy)
     monkeypatch.setattr(bittensor, "resolve_signer", lambda w, role: "signer")
-    evaluator = SimpleNamespace(evaluate_round=lambda targets: outcomes)
-    asyncio.run(rv.one_round(FakeChain(), args(burn=burn, burn_uid=burn_uid), WALLET, evaluator, FakeSource()))
+    def evaluate_round(targets):
+        if scored is not None:
+            scored.extend(t.uid for t in targets)
+        return outcomes
+
+    evaluator = SimpleNamespace(evaluate_round=evaluate_round)
+    asyncio.run(rv.one_round(FakeChain(), args(burn=burn, burn_uid=burn_uid, **extra),
+                             WALLET, evaluator, FakeSource()))
     return spy
+
+
+def test_team_miner_is_scored_but_its_share_goes_to_the_others(rv, monkeypatch):
+    """99.5% step: uid 122 is checked every round, the 0.5% goes to outside miners."""
+    scored = []
+    spy = run_burn(rv, monkeypatch, miners=[miner(1), miner(2), miner(3)],
+                   outcomes=[outcome(1), outcome(2), outcome(3)], burn=0.995,
+                   scored=scored, no_reward_hotkey=["5Miner1"])
+    w = spy.calls[0]["weights"]
+    assert sorted(scored) == [1, 2, 3]
+    assert 1 not in w
+    assert w[0] == pytest.approx(0.995)
+    assert w[2] == pytest.approx(0.0025) and w[3] == pytest.approx(0.0025)
+    assert sum(w.values()) == pytest.approx(1.0)
+
+
+def test_team_miner_alone_means_everything_is_burned(rv, monkeypatch):
+    """If only the team miner passes, nothing is released to it: all of it burns."""
+    spy = run_burn(rv, monkeypatch, miners=[miner(1), miner(2)],
+                   outcomes=[outcome(1), outcome(2, attestation=0.0)], burn=0.995,
+                   no_reward_hotkey=["5Miner1"])
+    assert spy.calls[0]["weights"] == {0: 1.0}
+
+
+def test_no_unpaid_hotkeys_is_the_old_behaviour(rv, monkeypatch):
+    spy = run_burn(rv, monkeypatch, miners=[miner(1), miner(2)],
+                   outcomes=[outcome(1), outcome(2)], burn=0.5, no_reward_hotkey=[])
+    w = spy.calls[0]["weights"]
+    assert w[1] == pytest.approx(0.25) and w[2] == pytest.approx(0.25)
 
 
 def test_full_burn_sends_every_bit_of_weight_to_the_owner_uid(rv, monkeypatch):
