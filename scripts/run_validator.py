@@ -95,7 +95,7 @@ async def one_round(st, args, wallet, evaluator, source) -> None:
         logger.warning("every miner scored zero; not submitting weights")
         return
     if burn > 0:
-        logger.info("burn %.0f%%: uid %d gets %.4f of this round's weight",
+        logger.info("burn %g%%: uid %d gets %.4f of this round's weight",
                     burn * 100, burn_uid, weights.get(burn_uid, 0.0))
 
     if not await has_validator_permit(st, args.netuid, val_hotkey):
