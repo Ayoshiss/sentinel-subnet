@@ -1,5 +1,20 @@
 # Sentinel: Development Roadmap
 
+> **Historical, last updated September 2026.** The current roadmap is in the
+> [README](README.md#roadmap). Kept so the early plan stays on record. What
+> happened to it since:
+>
+> - **AMD SEV-SNP was replaced by Intel TDX for mining.** On GCP the SEV-SNP
+>   measurement covers the firmware and nothing above it (`docs/results.md`).
+> - **Reproducible builds and measurement rotation: done.** Signed releases v1
+>   to v5, a published list of approved measurements, changes take effect 720
+>   blocks after publishing.
+> - **Credentials encrypted to the enclave: done** (`sentinel/sealing.py`).
+> - **Neurons and testnet: done.** Live on testnet 554, then mainnet as
+>   subnet 78. Outside miners live since 2026-12-08.
+> - **Gateway + x402 payments (Milestone 3): not built.** Payments come only
+>   once someone is using it.
+
 The path from scaffolding to a live testnet subnet. Strategy: **build the full
 flow with a simulated TEE first, then swap in real AMD SEV-SNP behind the same
 interfaces.** This gets a working demo fast and isolates the hardware work.
