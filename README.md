@@ -10,14 +10,15 @@ Sentinel is a Bittensor subnet where AI agents reach real systems through **hard
 
 ## Status
 
-**Live on Bittensor testnet as netuid 554. Every miner runs a signed, measured
-image on Intel TDX, and the validator checks which image booted, not just which
-chip.** 483 tests, CI green on every push.
+**Live on Bittensor mainnet as subnet 78, with netuid 554 kept on testnet for
+testing. Every miner runs a signed, measured image on Intel TDX, and the
+validator checks which image booted, not just which chip.** 483 tests, CI green
+on every push.
 
 Three things you can check without asking us for anything:
 
 ```bash
-btcli subnets metagraph 554 --network test   # the subnet exists (bittensor >= 11)
+btcli subnets metagraph 78 --network finney  # the subnet and its miners (bittensor >= 11)
 python scripts/benchmark.py --rounds 100     # designed attacks zeroed, 0 false rejections
 python -m pytest tests/test_tdx_verifier.py tests/test_verify_page.py -q   # real TDX quotes, verified offline
 ```
@@ -32,6 +33,7 @@ python -m pytest tests/test_tdx_verifier.py tests/test_verify_page.py -q   # rea
 | MCP tools | `postgres.query`, read-only by default, one tool per scoped credential; `<scope>.request` for HTTPS APIs, limited to the methods and paths the customer lists |
 | Browser verifier | **Built, not yet published** (`web/verify/`). A reviewer pastes an answer and runs the same checks in their own browser |
 | Miner / validator neurons | **Working**, bittensor v11, weights land via timelock commit |
+| Outside miners | **10 live on 78 since 2026-12-08**, each admitted after a hardware test. Answers are now cross-checked between miners we do not run |
 | Consensus catching a tampered miner | **Demonstrated 2026-10-04**, and now a second line: on TDX, changed code fails attestation itself |
 | AMD SEV-SNP | **No longer accepted for mining.** On GCP its measurement covers the firmware and nothing above it (`docs/results.md`). The verifier (`sentinel/sevsnp/`) is kept and tested |
 | Payments, slashing | **Not built.** No Sentinel query is paid for, and no miner posts collateral |
@@ -43,8 +45,9 @@ python -m pytest tests/test_tdx_verifier.py tests/test_verify_page.py -q   # rea
 - **We hold the signing key.** The approved list means "images we signed".
   The builds are reproducible, so anyone can rebuild a release and compare the
   measurement, but no one outside has done that yet.
-- **Every miner on 554 is ours.** Consensus between three machines we run is
-  not consensus between independent operators.
+- **Outside miners are new.** Ten miners we do not run went live on 78 on
+  2026-12-08. One person can still run several of them, so this is not yet
+  proof of independent operators, and a week of uptime is not a track record.
 - **On the subnet, the miner holds the test credential itself.** Custody comes
   from a key server run by the customer (`docs/pilot-install.md`).
 - **AMD SEV-SNP still has the measurement gap,** which is why Sentinel
@@ -57,8 +60,9 @@ python -m pytest tests/test_tdx_verifier.py tests/test_verify_page.py -q   # rea
 
 ## Run a node
 
-Netuid 554 on Bittensor **testnet**. There are no emissions; the reason to run
-one is to evaluate the design and report what breaks.
+Subnet 78 on Bittensor **mainnet**; miner emissions are burned for now (see
+[the mining guide](docs/mining.md)). Netuid 554 on testnet stays as the place to
+try things first.
 
 - **[Run a miner](docs/mining.md)**. Boots our signed image on a GCP Intel TDX
   machine, about $168 a month on demand (list prices, 2026-11-06). Read the
@@ -224,7 +228,7 @@ Ordered by what blocks what. Nothing below is promised by a date.
 |---|---|---|
 | 1 | Measured application on Intel TDX. **Done:** released, on every miner since 2026-11-09 | Closed T23 on TDX |
 | 2 | Credential sealed to the enclave, key server named in every answer, TLS ending inside the enclave. **Done:** v1 to v5 | Closed T20, T22 and T25 on TDX |
-| 3 | Miners run by independent operators. **Next:** guide in `docs/mining.md` | Correctness by vote means something |
+| 3 | Miners run by independent operators. **Started:** 10 outside miners live on 78 since 2026-12-08 | Correctness by vote means something |
 | 4 | External security review | Real credentials on third-party hardware |
 | 5 | Payments | Only once someone is using it |
 
