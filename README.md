@@ -69,7 +69,7 @@ try things first.
   first two sections before provisioning.
 - **[Run a validator](docs/validating.md)**. No special hardware; a validator
   checks attestations rather than producing them.
-- **[Subnet facts and the approved measurement](TESTNET.md)**
+- **[Testnet 554: facts, the approved release, and how it differs from 78](TESTNET.md)**
 
 Outside the subnet, a single customer can run Sentinel in front of their own
 database: **[pilot install](docs/pilot-install.md)**, and

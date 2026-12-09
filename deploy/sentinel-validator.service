@@ -1,5 +1,5 @@
 [Unit]
-Description=Sentinel validator, netuid 554
+Description=Sentinel validator
 After=network-online.target
 Wants=network-online.target
 
@@ -17,17 +17,20 @@ EnvironmentFile=/etc/sentinel/validator.env
 # needs the coldkey. That is the whole point of the split, so do not undo it by
 # copying the wallet wholesale.
 #
-# --network test is written here rather than templated. 554 is a testnet subnet,
-# and pointing a validator at the wrong chain does not error: it connects, finds
-# no subnet it recognises, and scores nothing while looking healthy. Changing
-# chain should be a deliberate edit to this file.
+# NETWORK must match NETUID: finney for 78, test for 554. Pointing a validator
+# at the wrong chain does not error: it connects, finds no subnet it
+# recognises, and scores nothing while looking healthy.
 ExecStart=/opt/sentinel/.venv/bin/python scripts/run_validator.py \
     --netuid ${NETUID} \
     --wallet ${WALLET} \
     --hotkey ${HOTKEY} \
-    --network test \
-    --registry-cache /opt/sentinel/.cache/registry.json \
-    --measurement ${MEASUREMENT}
+    --network ${NETWORK} \
+    --registry-cache /opt/sentinel/.cache/registry-${NETUID}.json \
+    --measurement ${MEASUREMENT} \
+    --tdx-mrtd ${TDX_MRTD} \
+    --tdx-db-cert /opt/sentinel/image/secureboot/db.der \
+    --burn ${BURN} \
+    --burn-uid 0
 
 # A validator that stops does not merely earn less. After activity_cutoff, 5000
 # blocks or about 16h40m, it counts as inactive, and every miner it was scoring
