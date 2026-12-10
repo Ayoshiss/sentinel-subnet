@@ -77,7 +77,18 @@ database: **[pilot install](docs/pilot-install.md)**, and
 
 ## Project history
 
-Sentinel evolved from earlier gateway work into its current confidential-MCP form. The lineage (**Lattice → Bhairab (TAO Gateway) → Sentinel**) reflects a deliberate convergence, not churn: each step narrowed toward the same insight, that the missing layer in the agent economy is *trusted access to real systems*. The gateway layer carries forward from that work; the confidential-execution and attestation layers are new. The commit history in this repository reflects that continuous build.
+Sentinel grew out of earlier gateway work (Lattice, then TAO Gateway). The gateway code still in this repository is from that work and is not part of Sentinel's security path; the confidential execution and attestation layers are new.
+
+## Want to break it?
+
+Start with the places where a promise is actually kept:
+
+- [`sentinel/database.py`](sentinel/database.py): read-only enforcement. The connection itself is read-only; there is no keyword filter to get around.
+- [`sentinel/mcp/tools/http.py`](sentinel/mcp/tools/http.py): the API allowlist, checked inside the enclave on every call.
+- [`sentinel/serving/handler.py`](sentinel/serving/handler.py): who may call which scope.
+- [`docs/threat-register.md`](docs/threat-register.md): what we already know is open, scored. Known gap: no per-query policy yet (row and column limits per question), so a steered agent can still read everything its database role can see.
+
+Report findings by email (see [Contact](#contact)). Credit is yours if you want it.
 
 ---
 
