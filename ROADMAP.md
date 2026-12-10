@@ -70,13 +70,12 @@ The differentiator. Prove that a response came from genuine, unmodified code.
       what happens *after* the decision to release.
 - [ ] Run the MCP server inside an actual confidential VM (container first, then SEV-SNP)
 
-> Note: the existing `postgres/` directory is only `schema.sql` for the gateway's
-> own billing tables (customers, api_keys, usage_events). That is Sentinel's SaaS
-> backend, deliberately **not** what a miner queries, the MCP tool connects to a
-> *customer's* database using KBS-released credentials.
+> Note: the old gateway (billing tables, x402, rate limiting) is on the
+> `archive/tao-gateway` branch. It is not what a miner queries: the MCP tool
+> connects to a *customer's* database using KBS-released credentials.
 
 ## Milestone 3: Gateway + x402 payments
-- [ ] Gateway routes agent request to a miner (reuse existing `gateway/`)
+- [ ] Gateway routes agent request to a miner (starting point: `gateway/` on the `archive/tao-gateway` branch)
 - [ ] 402 Payment Required flow; x402 signature verify + settle (testnet/mock first)
 - [ ] Zero-cache headers on paid responses
 

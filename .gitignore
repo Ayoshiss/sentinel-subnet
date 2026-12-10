@@ -2,7 +2,6 @@
 *.bittensor/
 __pycache__/
 *.pyc
-gateway/gateway
 *.sum
 .chat-env
 CONTEXT_JOURNAL.md

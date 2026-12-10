@@ -33,11 +33,10 @@ python -m pytest tests/test_tdx_verifier.py tests/test_verify_page.py -q   # rea
 | MCP tools | `postgres.query`, read-only by default, one tool per scoped credential; `<scope>.request` for HTTPS APIs, limited to the methods and paths the customer lists |
 | Browser verifier | **Built, not yet published** (`web/verify/`). A reviewer pastes an answer and runs the same checks in their own browser |
 | Miner / validator neurons | **Working**, bittensor v11, weights land via timelock commit |
-| Outside miners | **10 live on 78 since 2026-12-08**, each admitted after a hardware test. Answers are now cross-checked between miners we do not run |
+| Outside miners | **11 live on 78 since 2026-12-08**, each admitted after a hardware test. Answers are now cross-checked between miners we do not run |
 | Consensus catching a tampered miner | **Demonstrated 2026-10-04**, and now a second line: on TDX, changed code fails attestation itself |
 | AMD SEV-SNP | **No longer accepted for mining.** On GCP its measurement covers the firmware and nothing above it (`docs/results.md`). The verifier (`sentinel/sevsnp/`) is kept and tested |
 | Payments, slashing | **Not built.** No Sentinel query is paid for, and no miner posts collateral |
-| Gateway stack | **Live, but separate** (`gateway/`, `sidecar/`), inherited from TAO Gateway. Not wired to Sentinel queries |
 | Results, threat register, whitepaper | `docs/results.md` (every hardware run, method and numbers), `docs/threat-register.md` (25 threats) |
 
 **Honest limits.**
@@ -45,7 +44,7 @@ python -m pytest tests/test_tdx_verifier.py tests/test_verify_page.py -q   # rea
 - **We hold the signing key.** The approved list means "images we signed".
   The builds are reproducible, so anyone can rebuild a release and compare the
   measurement, but no one outside has done that yet.
-- **Outside miners are new.** Ten miners we do not run went live on 78 on
+- **Outside miners are new.** Eleven miners we do not run went live on 78 on
   2026-12-08. One person can still run several of them, so this is not yet
   proof of independent operators, and a week of uptime is not a track record.
 - **On the subnet, the miner holds the test credential itself.** Custody comes
@@ -77,7 +76,7 @@ database: **[pilot install](docs/pilot-install.md)**, and
 
 ## Project history
 
-Sentinel grew out of earlier gateway work (Lattice, then TAO Gateway). The gateway code still in this repository is from that work and is not part of Sentinel's security path; the confidential execution and attestation layers are new.
+Sentinel grew out of earlier gateway work (Lattice, then TAO Gateway). That code now lives on the [`archive/tao-gateway`](../../tree/archive/tao-gateway) branch; everything on `main` is Sentinel.
 
 ## Want to break it?
 
@@ -179,15 +178,6 @@ scripts/
 ├── set_subnet_identity.py    # full on-chain identity, fields btcli cannot reach
 └── launch_testnet.py         # subnet creation and registration
 deploy/                       # pilot script, key server and validator units
-```
-
-**Inherited gateway stack, carried forward from TAO Gateway**
-```
-gateway/                      # Go: auth, billing, x402, rate limiting, risk scan
-sidecar/                      # Python: model routing to Bittensor SN64 + backstop
-postgres/schema.sql           # gateway's own billing tables (not customer data)
-deploy/ · demo/ · chat.py · smoke-test.sh
-Dockerfile.fly · docker-compose.yml · fly.toml · supervisord.conf
 ```
 
 **Docs**
