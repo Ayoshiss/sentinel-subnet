@@ -1,3 +1,9 @@
+> **Historical document.** This describes the October 2026 design on AMD SEV-SNP.
+> Sentinel no longer runs on SEV-SNP: on Google Cloud its launch measurement covers
+> the firmware and nothing above it (see `docs/results.md`), so it cannot show which
+> code a miner runs. Every miner now boots a signed, measured image on Intel TDX.
+> The current design is in [`docs/architecture.md`](../architecture.md). Kept for the record.
+
 # Running Sentinel on real SEV-SNP hardware
 
 A confidential VM is metered, so the aim is to arrive knowing exactly what to
