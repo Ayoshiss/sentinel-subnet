@@ -62,13 +62,11 @@ The differentiator. Prove that a response came from genuine, unmodified code.
 - [x] `Database` seam: `MockDatabase` for tests/CI, `PostgresDatabase` for real use
 - [x] End-to-end: request → enclave unlocks → query → result + attestation (`scripts/demo_mcp.py`)
 - [x] Integration test against real Postgres, skipped unless `DATABASE_URL` is set
-- [ ] **Encrypt released credentials to the enclave's ephemeral key (PK_TEE).** The
-      broker currently returns the DSN in the clear once attestation passes, so it is
-      only as private as the channel. Production should encrypt to a per-boot public
-      key carried in the attestation report, so nothing but that enclave can decrypt
-      it, the Trustee + Vault behaviour. Gating logic is unchanged; this hardens
-      what happens *after* the decision to release.
-- [ ] Run the MCP server inside an actual confidential VM (container first, then SEV-SNP)
+- [x] **Encrypt released credentials to the enclave's ephemeral key (PK_TEE).** Done in
+      v1 to v5: the key server seals the credential to a key that exists only in the
+      enclave's memory (`sentinel/sealing.py`).
+- [x] Run the MCP server inside an actual confidential VM. Done on Intel TDX: a signed,
+      measured image on every miner since 2026-11-09
 
 > Note: the old gateway (billing tables, x402, rate limiting) is on the
 > `archive/tao-gateway` branch. It is not what a miner queries: the MCP tool

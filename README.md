@@ -128,7 +128,7 @@ Miner Host + Hypervisor      (untrusted)
 Intel Xeon (TDX) Hardware    (trusted: root of trust)
 ```
 
-Full component inventory, request/payment/attestation flows, failure modes, and deployment topology are in [`docs/architecture.md`](docs/architecture.md).
+The parts, what each one checks, a request end to end, and what the design does not do are in [`docs/architecture.md`](docs/architecture.md).
 
 ---
 
@@ -183,7 +183,7 @@ deploy/                       # pilot script, key server and validator units
 **Docs**
 ```
 docs/
-├── architecture.md           # full engineering spec
+├── architecture.md           # parts, checks, request flow, limits
 ├── whitepaper.md             # what the system is, and what is not built
 ├── threat-register.md        # 25 threats, scored impact × likelihood
 ├── results.md                # every hardware run, method and numbers
