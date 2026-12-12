@@ -19,6 +19,7 @@ submitting them is `weights.py`.
 from __future__ import annotations
 
 import logging
+import random
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
@@ -33,6 +34,7 @@ from ..attestation import (
     verifier_from_public_key,
 )
 from ..serving.client import MinerClient, MinerClientError
+from .probes import GroundTruth, random_probe
 from .scoring import (
     DEFAULT_LATENCY_CEILING_MS,
     DEFAULT_LATENCY_TARGET_MS,
@@ -74,6 +76,8 @@ class ChallengeOutcome:
     #: Set by the round, not the miner: whether there were enough participants
     #: for a majority to be meaningful. See MIN_MINERS_FOR_CORRECTNESS_GATE.
     correctness_gated: bool = False
+    #: Correctness came from a known answer (v6 random probe), not a vote.
+    ground_truth: bool = False
 
     @property
     def weight(self) -> float:
@@ -108,8 +112,16 @@ class MinerEvaluator:
         accept_unsigned_tls: bool = False,
         probe_tool: str = PROBE_TOOL,
         probe_arguments: Mapping[str, Any] | None = None,
+        random_probe_measurements: Iterable[str] = (),
+        rng: random.Random | None = None,
     ) -> None:
         self.wallet = wallet
+        #: Images that serve the v6 dataset. Their miners get a fresh random
+        #: query each round, checked against the answer this validator computes
+        #: itself (probes.py). Older images keep the fixed probe and the vote.
+        self.random_probe_measurements = frozenset(m.lower() for m in random_probe_measurements)
+        self.rng = rng or random.SystemRandom()
+        self._truth: GroundTruth | None = None
         #: One value or many. The measurement covers host firmware as well as
         #: the image, so honest miners in different zones measure differently
         #: and a single pin would score all but one of them zero.
@@ -164,7 +176,9 @@ class MinerEvaluator:
         # Consensus over miners that actually produced a verified answer. An
         # unverified miner does not get a vote on what the truth is, otherwise
         # a group of fakes could outvote the honest ones.
-        votes = Counter(o.response_hash for o in outcomes if o.verified and o.response_hash)
+        votes = Counter(
+            o.response_hash for o in outcomes if o.verified and o.response_hash and not o.ground_truth
+        )
         majority = votes.most_common(1)[0][0] if votes else None
 
         # Whether correctness gates is a property of the round, so it is decided
@@ -172,9 +186,14 @@ class MinerEvaluator:
         gate = sum(votes.values()) >= MIN_MINERS_FOR_CORRECTNESS_GATE
 
         for outcome in outcomes:
-            if majority is not None and outcome.verified:
-                outcome.scores.correctness = 1.0 if outcome.response_hash == majority else 0.0
-            outcome.correctness_gated = gate
+            if outcome.ground_truth:
+                # Checked against a known answer in _probe: always gates, at
+                # any number of miners, because no vote was involved.
+                outcome.correctness_gated = True
+            else:
+                if majority is not None and outcome.verified:
+                    outcome.scores.correctness = 1.0 if outcome.response_hash == majority else 0.0
+                outcome.correctness_gated = gate
             # Both rubrics are logged so the fix can be shown to have caught
             # something specific rather than argued for in the abstract.
             logger.info(
@@ -238,7 +257,11 @@ class MinerEvaluator:
 
             nonce = new_nonce()
             request_id = f"probe-{nonce[:12]}"
-            response = client.call_full(self.probe_tool, self.probe_arguments, nonce, request_id=request_id)
+            claimed = str(health.get("launch_measurement") or "").lower()
+            use_random = claimed in self.random_probe_measurements
+            arguments = random_probe(self.rng) if use_random else self.probe_arguments
+            expected = self._ground_truth().expected_hash(arguments) if use_random else None
+            response = client.call_full(self.probe_tool, arguments, nonce, request_id=request_id)
         except MinerClientError as exc:
             outcome.error = str(exc)
             return outcome
@@ -318,7 +341,21 @@ class MinerEvaluator:
 
         outcome.verified = True
         outcome.scores.attestation = 1.0
+        if use_random:
+            # The proof must also say the image is one that holds the v6
+            # dataset; claiming v6 in /health while running something else
+            # earns a random query and then fails here.
+            outcome.ground_truth = True
+            proven = str(getattr(report, "launch_measurement", "") or "").lower()
+            outcome.scores.correctness = (
+                1.0 if proven in self.random_probe_measurements and outcome.response_hash == expected else 0.0
+            )
         return outcome
+
+    def _ground_truth(self) -> GroundTruth:
+        if self._truth is None:
+            self._truth = GroundTruth()
+        return self._truth
 
     def _verify_sevsnp(
         self, report, health: dict[str, Any], binding: str, *, expected_nonce: str

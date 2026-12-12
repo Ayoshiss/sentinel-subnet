@@ -153,6 +153,7 @@ async def main(args) -> int:
         tdx_mrtd=args.tdx_mrtd,
         tdx_db_cert=pathlib.Path(args.tdx_db_cert).read_bytes() if args.tdx_db_cert else None,
         accept_unsigned_tls=args.accept_unsigned_tls,
+        random_probe_measurements=args.random_probe_measurement,
     )
     logger.info(
         "validator %s on netuid %d, every %ds",
@@ -199,6 +200,9 @@ if __name__ == "__main__":
     # Whose commitment carries the registry. The subnet owner by default,
     # because approving an image is an owner decision, and the pallet requires
     # the publishing hotkey to be registered on the subnet.
+    p.add_argument("--random-probe-measurement", action="append", default=[], metavar="UKI",
+                   help="image digest that serves the v6 dataset; its miners get a random query "
+                        "each round, checked against the known answer (repeat for several)")
     p.add_argument("--registry-hotkey",
                    default="5H5uDA7TRyisfPLgRJaFYhVZEQ7mhKPb2mZJVwSw6UvKo3RV",
                    help="hotkey whose on-chain commitment holds the measurement registry")
