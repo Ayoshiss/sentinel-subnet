@@ -136,14 +136,19 @@ def parse_scopes(entries: list[str]) -> dict[str, str]:
             # Checked here, at start, so a typo in the allow list fails now on
             # the customer's machine, not later inside an enclave nobody can see into.
             from sentinel.mcp.server import ToolError
-            from sentinel.mcp.tools import parse_spec
+            from sentinel.mcp.tools import is_chat_secret, parse_chat_spec, parse_spec
 
             try:
-                spec = parse_spec(dsn)
+                if is_chat_secret(dsn):
+                    chat = parse_chat_spec(dsn)
+                    logger.info("scope %r is private chat via %s, %d model(s)",
+                                name, chat.base_url, len(chat.models))
+                else:
+                    spec = parse_spec(dsn)
+                    logger.info("scope %r is an API key for %s, %d allowed call(s)",
+                                name, spec.base_url, len(spec.rules))
             except ToolError as exc:
                 raise SystemExit(f"--scope {name}: {exc}") from None
-            logger.info("scope %r is an API key for %s, %d allowed call(s)",
-                        name, spec.base_url, len(spec.rules))
         scopes[name] = dsn
     return scopes
 

@@ -132,3 +132,11 @@ def test_empty_answer_from_a_thinking_model_is_an_encrypted_error():
     pub = mcp.call_tool("chat.key")["pub"]
     key, args = client_encrypt(pub, {"messages": [{"role": "user", "content": "x"}]})
     assert "empty answer" in client_decrypt(key, mcp.call_tool("chat.complete", args))["error"]
+
+
+def test_broker_accepts_a_chat_secret_file(tmp_path):
+    import importlib.util, pathlib
+    spec = importlib.util.spec_from_file_location("run_broker", pathlib.Path(__file__).parent.parent / "scripts" / "run_broker.py")
+    rb = importlib.util.module_from_spec(spec); spec.loader.exec_module(rb)
+    f = tmp_path / "chat.json"; f.write_text(SECRET)
+    assert rb.parse_scopes([f"chat=@{f}"]) == {"chat": SECRET}
