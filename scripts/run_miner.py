@@ -375,7 +375,9 @@ def build_miner(args, hotkey_ss58: str):
             "credential released to the enclave for %r, sealed, by broker %s",
             name, enclave.broker_fingerprint,
         )
-        mcp.register(open_tool(credentials, name, args.seed))
+        opened = open_tool(credentials, name, args.seed)
+        for tool in (opened if isinstance(opened, list) else [opened]):
+            mcp.register(tool)
 
     allowed = resolve_allowlist(args)
 
@@ -412,8 +414,14 @@ def open_tool(credentials: Credentials, name: str, seed: pathlib.Path | None):
     this host, so the operator cannot turn a database scope into an HTTP one
     or change where an API key is sent.
     """
-    from sentinel.mcp.tools import HttpRequestTool, is_http_secret, parse_spec
+    from sentinel.mcp.tools import HttpRequestTool, chat_tools, is_chat_secret, is_http_secret, parse_chat_spec, parse_spec
 
+    if is_chat_secret(credentials.dsn):
+        if name == RESOURCE:
+            raise SystemExit("a chat scope needs a name: --scope NAME on the miner and the key server")
+        tools = chat_tools(parse_chat_spec(credentials.dsn), scope=name)
+        logger.info("scope %r is private chat via %s", name, tools[0].session.spec.base_url)
+        return tools
     if is_http_secret(credentials.dsn):
         if name == RESOURCE:
             raise SystemExit("an API key scope needs a name: --scope NAME on the miner and the key server")
