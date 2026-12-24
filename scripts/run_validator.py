@@ -19,6 +19,7 @@ This is the thing you leave running.
 import argparse
 import asyncio
 import logging
+import os
 import pathlib
 import signal
 import sys
@@ -28,6 +29,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from sentinel.chain import discover_miners, has_validator_permit
 from sentinel.registry_source import RegistrySource
 from sentinel.validating import MinerEvaluator, MinerTarget
+from sentinel.validating.allowlist import RewardAllowlist, looks_like_ss58, pay_only_listed
 from sentinel.validating.scoring import DEFAULT_LATENCY_CEILING_MS
 from sentinel.validating.weights import apply_burn, set_weights
 
@@ -98,6 +100,26 @@ async def one_round(st, args, wallet, evaluator, source) -> None:
         if held:
             logger.info("scored but unpaid (team miner): uid %s",
                         ", ".join(str(u) for u in sorted(held)))
+
+        # Paid only if listed. With an allowlist on, everyone not on it is
+        # scored as usual but takes nothing: their weight is dropped before the
+        # burn split, so the unburned share goes only to listed miners, and to
+        # the burn uid if none of them earned anything this round.
+        allowlist = getattr(args, "reward_allowlist", None)
+        if allowlist is not None:
+            allowed = allowlist.current()
+            hotkey_of = {o.uid: o.hotkey_ss58 for o in outcomes}
+            before = set(miner_weights)
+            miner_weights = pay_only_listed(miner_weights, hotkey_of, allowed)
+            dropped = sorted(before - set(miner_weights))
+            if dropped:
+                logger.info("scored but not on the reward allowlist: %s",
+                            ", ".join(f"uid {u} ({hotkey_of.get(u, '?')[:8]})" for u in dropped))
+            seen = set(hotkey_of.values())
+            absent = sorted(k for k in allowed if k not in seen)
+            if absent:
+                logger.info("allowlisted but not serving this round: %s",
+                            ", ".join(k[:8] for k in absent))
 
     # Miners are still scored at 100% burn: the checks keep running, and the
     # scores are what the monthly burn review is decided on.
@@ -234,14 +256,36 @@ if __name__ == "__main__":
     p.add_argument("--no-reward-hotkey", action="append", default=[], metavar="SS58",
                    help="miner hotkey that is scored but never paid (the team's own "
                         "miner); repeatable")
+    # The other side of --no-reward-hotkey. Given either of these two, only
+    # listed hotkeys are paid; every other miner is scored but gets exactly 0,
+    # and what they would have had is burned. --no-reward-hotkey still wins
+    # over the allowlist. The file is re-read every round.
+    p.add_argument("--reward-hotkey", action="append", default=[], metavar="SS58",
+                   help="miner hotkey that may be paid; repeatable. Turns the allowlist on")
+    p.add_argument("--reward-hotkey-file",
+                   default=os.environ.get("REWARD_HOTKEYS_FILE") or None, metavar="PATH",
+                   help="file of payable miner hotkeys, one per line, # for comments; "
+                        "re-read each round. Turns the allowlist on. "
+                        "Default: $REWARD_HOTKEYS_FILE")
     p.add_argument("--once", action="store_true", help="run one round and exit")
     p.add_argument("--dry-run", action="store_true",
                    help="score and print, but do not submit weights")
     args = p.parse_args()
     if not 0.0 <= args.burn <= 1.0:
         p.error("--burn must be between 0 and 1")
+    bad = [k for k in args.reward_hotkey if not looks_like_ss58(k)]
+    if bad:
+        p.error(f"--reward-hotkey is not an SS58 hotkey: {', '.join(bad)}")
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
     )
+    args.reward_allowlist = None
+    if args.reward_hotkey or args.reward_hotkey_file:
+        try:
+            args.reward_allowlist = RewardAllowlist(args.reward_hotkey, args.reward_hotkey_file)
+        except (OSError, ValueError) as exc:
+            p.error(f"reward allowlist: {exc}")
+        logger.info("reward allowlist on: %d hotkeys may be paid",
+                    len(args.reward_allowlist.current()))
     raise SystemExit(asyncio.run(main(args)))
