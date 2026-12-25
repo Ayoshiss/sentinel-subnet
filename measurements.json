@@ -7,6 +7,14 @@
       "note": "TLS key name signed in every proof; boot log in every proof; built from commit 12c891a; Authenticode SHA-384 of the UKI, the same on any host",
       "observed_in": "us-central1-a",
       "platform": "gcp-tdx"
+    },
+    {
+      "image": "sentinel-chat-v8",
+      "machine_type": "c3-standard-4",
+      "measurement": "362e27f00e9b5ac4367a50923ca671364a3a65f9fa796bc82ca6ec148bb717f7128f48917ac677a17519c3bfdc062f91",
+      "note": "chat + miner on one machine; built from commit 5c32305; Authenticode SHA-384 of the UKI, the same on any host",
+      "observed_in": "us-central1-a",
+      "platform": "gcp-tdx"
     }
   ],
   "netuid": 554,

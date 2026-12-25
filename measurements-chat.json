@@ -18,6 +18,14 @@
    "observed_in": "us-central1-a",
    "measurement": "f897d3094ffd918b129e296bac647c6a4094b67972cfff51a3de26c907f66f0e77228b200b2218910561dae8963d439a",
    "note": "chat.key + chat.complete; built from commit bfd5db3; Authenticode SHA-384 of the UKI, the same on any host"
+  },
+  {
+   "image": "sentinel-chat-v8",
+   "machine_type": "c3-standard-4",
+   "platform": "gcp-tdx",
+   "observed_in": "us-central1-a",
+   "measurement": "362e27f00e9b5ac4367a50923ca671364a3a65f9fa796bc82ca6ec148bb717f7128f48917ac677a17519c3bfdc062f91",
+   "note": "chat + subnet 78 miner on one machine; the model's TEE machine is verified, then the request is encrypted to it; built from commit 5c32305; Authenticode SHA-384 of the UKI, the same on any host"
   }
  ]
 }
