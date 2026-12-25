@@ -158,8 +158,12 @@ def test_the_published_registry_parses_and_holds_the_live_measurement():
     # were dropped once every miner moved to v5, because before v5 the chip did
     # not sign the TLS key name. AMD entries went earlier: on AMD the
     # measurement covers firmware only.
-    live = "33794b1755d3a108178f8c2b14296200fb965be12dcdaa81cdd62134ac43a2fe2ce8fd9db02bb91ebe96254248b62aec"
-    assert list(reg.measurements) == [live]
+    # v8 (chat and miner on one machine) sits beside v5 until uid 122 has moved.
+    live = [
+        "33794b1755d3a108178f8c2b14296200fb965be12dcdaa81cdd62134ac43a2fe2ce8fd9db02bb91ebe96254248b62aec",
+        "362e27f00e9b5ac4367a50923ca671364a3a65f9fa796bc82ca6ec148bb717f7128f48917ac677a17519c3bfdc062f91",
+    ]
+    assert sorted(reg.measurements) == sorted(live)
     assert all(image.platform == "gcp-tdx" for image in reg.images)
     assert reg.tdx_mrtd
     # Every entry carries the recipe that produced it, so a reader can rebuild
