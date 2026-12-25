@@ -24,8 +24,15 @@ The sealed secret is JSON:
       "base_url": "https://llm.chutes.ai",
       "auth": {"header": "Authorization", "value": "Bearer cpk_..."},
       "models": ["deepseek-ai/DeepSeek-V3-0324"],
-      "max_tokens": 1024
+      "max_tokens": 1024,
+      "e2e": {"api": "https://api.chutes.ai",
+              "chutes": {"deepseek-ai/DeepSeek-V3-0324": "<chute id>"}}
     }
+
+With `e2e`, a listed model is never called in plain text: the enclave verifies
+a Chutes TEE machine for that model first and encrypts the request to it (see
+`chutes_tee`). If no machine verifies, the message fails; there is no
+fallback. The reply carries a `tee` receipt saying what was checked.
 
 The model API is called at `/v1/chat/completions` (OpenAI-compatible) and only
 on `base_url`'s host, which comes from the key server, not from this machine,
@@ -51,6 +58,7 @@ import base64
 import json
 import os
 import ssl
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -62,6 +70,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from ..server import ToolError
+from .chutes_tee import ChutesTee
 
 KIND = "chat"
 ALG = "ECDH-P256+HKDF-SHA256+AES-256-GCM"
@@ -82,6 +91,8 @@ class ChatSpec:
     auth_value: str = field(repr=False)
     models: tuple[str, ...]
     max_tokens: int = DEFAULT_MAX_TOKENS
+    e2e_api: str | None = None
+    e2e_chutes: tuple[tuple[str, str], ...] = ()
 
     def __repr__(self) -> str:  # never print the key
         return f"ChatSpec(base_url={self.base_url!r}, models={self.models!r})"
@@ -116,7 +127,24 @@ def parse_chat_spec(secret: str) -> ChatSpec:
     max_tokens = raw.get("max_tokens", DEFAULT_MAX_TOKENS)
     if not isinstance(max_tokens, int) or not 1 <= max_tokens <= 8192:
         raise ToolError("max_tokens must be between 1 and 8192")
-    return ChatSpec(base.rstrip("/"), auth["header"], auth["value"], tuple(models), max_tokens)
+    e2e = raw.get("e2e")
+    api, chutes = None, ()
+    if e2e is not None:
+        if not isinstance(e2e, dict):
+            raise ToolError("e2e must be an object")
+        api = e2e.get("api")
+        if not isinstance(api, str) or not api.startswith("https://") or api.count("/") != 2:
+            raise ToolError("e2e.api must be https://host with no path")
+        mapping = e2e.get("chutes")
+        if not isinstance(mapping, dict) or not mapping or not all(
+            isinstance(k, str) and isinstance(v, str) and v for k, v in mapping.items()
+        ):
+            raise ToolError("e2e.chutes must map model names to chute ids")
+        unknown = [k for k in mapping if k not in models]
+        if unknown:
+            raise ToolError("e2e.chutes names a model that is not offered")
+        api, chutes = api.rstrip("/"), tuple(sorted(mapping.items()))
+    return ChatSpec(base.rstrip("/"), auth["header"], auth["value"], tuple(models), max_tokens, api, chutes)
 
 
 def _hex(name: str, value: Any, length: int) -> bytes:
@@ -144,20 +172,32 @@ class ChatSession:
     """The enclave's chat key pair: made in memory at boot, never written out."""
 
     def __init__(self, spec: ChatSpec, *, post: Callable[[str, dict, dict], dict] | None = None,
-                 ssl_context: ssl.SSLContext | None = None) -> None:
+                 ssl_context: ssl.SSLContext | None = None, tee: ChutesTee | None = None,
+                 warm: bool = True) -> None:
         self.spec = spec
         self._private = ec.generate_private_key(ec.SECP256R1())
         self.public = self._private.public_key().public_bytes(
             serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
         )
+        context = ssl_context or ssl.create_default_context()
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),  # ignore *_PROXY from the environment
+            urllib.request.HTTPSHandler(context=context),
+        )
         if post is None:
-            context = ssl_context or ssl.create_default_context()
-            opener = urllib.request.build_opener(
-                urllib.request.ProxyHandler({}),  # ignore *_PROXY from the environment
-                urllib.request.HTTPSHandler(context=context),
-            )
             post = lambda url, headers, body: _post_json(opener, url, headers, body)  # noqa: E731
         self._post = post
+        if tee is None and spec.e2e_api:
+            tee = ChutesTee(
+                spec.e2e_api, spec.auth_header, spec.auth_value,
+                get=lambda url, headers: _get_json(opener, url, headers),
+                post_bytes=lambda url, headers, body: _post_bytes(opener, url, headers, body),
+                intel=_intel_verifier(),
+            )
+        self._tee = tee
+        self._chutes = dict(spec.e2e_chutes)
+        if tee is not None and self._chutes and warm:
+            tee.keep_warm(sorted(set(self._chutes.values())))
 
     def open_request(self, arguments: dict[str, Any]) -> tuple[bytes, dict]:
         client_pub = _hex("client_pub", arguments.get("client_pub"), 65)
@@ -207,8 +247,16 @@ class ChatSession:
         if not isinstance(max_tokens, int) or max_tokens < 1:
             max_tokens = self.spec.max_tokens
         body = {"model": model, "messages": clean, "max_tokens": min(max_tokens, self.spec.max_tokens), "stream": False}
-        headers = {"Content-Type": "application/json", self.spec.auth_header: self.spec.auth_value}
-        reply = self._post(self.spec.base_url + "/v1/chat/completions", headers, body)
+        tee = None
+        if model in self._chutes:
+            # Never in plain text: only to a machine that just passed every check.
+            if self._tee is None:
+                raise ToolError("end-to-end encryption to the model is not configured")
+            reply, verdict = self._tee.invoke(self._chutes[model], body)
+            tee = verdict.receipt()
+        else:
+            headers = {"Content-Type": "application/json", self.spec.auth_header: self.spec.auth_value}
+            reply = self._post(self.spec.base_url + "/v1/chat/completions", headers, body)
         try:
             content = reply["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
@@ -217,8 +265,11 @@ class ChatSession:
             # Thinking models can spend the whole budget reasoning and return no text.
             raise ToolError("the model returned an empty answer, try again or pick another model")
         usage = reply.get("usage") if isinstance(reply.get("usage"), dict) else {}
-        return {"content": content, "model": model,
-                "usage": {k: usage[k] for k in ("prompt_tokens", "completion_tokens") if isinstance(usage.get(k), int)}}
+        out = {"content": content, "model": model,
+               "usage": {k: usage[k] for k in ("prompt_tokens", "completion_tokens") if isinstance(usage.get(k), int)}}
+        if tee is not None:
+            out["tee"] = tee
+        return out
 
 
 def _post_json(opener, url: str, headers: dict, body: dict) -> dict:
@@ -231,6 +282,47 @@ def _post_json(opener, url: str, headers: dict, body: dict) -> dict:
         raise ToolError(f"the model API answered {exc.code}") from None
     except (urllib.error.URLError, TimeoutError, ValueError):
         raise ToolError("the model API did not answer") from None
+
+
+def _get_json(opener, url: str, headers: dict) -> Any:
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with opener.open(req, timeout=TIMEOUT) as resp:
+            return json.loads(resp.read(8 << 20))
+    except urllib.error.HTTPError as exc:
+        raise ToolError(f"the model API answered {exc.code}") from None
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        raise ToolError("the model API did not answer") from None
+
+
+def _post_bytes(opener, url: str, headers: dict, body: bytes) -> bytes:
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with opener.open(req, timeout=TIMEOUT) as resp:
+            return resp.read(8 << 20)
+    except urllib.error.HTTPError as exc:
+        raise ToolError(f"the model machine answered {exc.code}") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise ToolError("the model machine did not answer") from None
+
+
+def _intel_verifier() -> Callable[[bytes], Any]:
+    """Intel DCAP for a Chutes quote, with the same pinned root and collateral cache as our own checks."""
+    from ...tdx.verifier import CollateralCache, _dcap_qvl
+
+    cache = CollateralCache()
+
+    def check(quote: bytes) -> Any:
+        dcap_qvl = _dcap_qvl()
+        last: Exception | None = None
+        for refresh in (False, True):
+            try:
+                return dcap_qvl.verify(quote, cache.get(quote, refresh=refresh), int(time.time()))
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+        raise ToolError(f"not a valid Intel TDX quote: {last}")
+
+    return check
 
 
 class ChatKeyTool:
