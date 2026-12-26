@@ -121,9 +121,10 @@ Score the subnet without submitting anything:
 .venv/bin/python scripts/run_validator.py \
   --netuid 78 --network finney \
   --wallet <your-wallet> --hotkey sentinel-validator \
-  --measurement <the measurement from measurements.json> \
+  --measurement <the sentinel-miner measurement from measurements.json> \
   --tdx-mrtd <tdx.mrtd from measurements.json> \
   --tdx-db-cert image/secureboot/db.der \
+  --random-probe-measurement <the sentinel-chat measurement from measurements.json> \
   --burn 1.0 --burn-uid 0 \
   --once --dry-run
 ```
@@ -131,6 +132,12 @@ Score the subnet without submitting anything:
 You should see each miner scored across five axes. `--once` runs a single round
 and exits, `--dry-run` skips the on-chain submission. Together they let you check
 your setup without spending a transaction or publishing a bad weight set.
+
+**`--random-probe-measurement` names the images with the larger sample data**,
+listed as `sentinel-chat` in measurements.json. Their miners get a different
+question each round, checked against the known answer. Leave it out and they are
+compared with miners that hold the smaller data, disagree with them, and score
+zero. Repeat it if more than one is listed.
 
 **`--burn` follows the subnet, not your preference.** It is the share of miner
 emission sent to uid 0 instead of to miners. On 78 it is currently `1.0`: miners
@@ -145,9 +152,10 @@ also see it on the metagraph, where uid 0 receives the burned share.
 .venv/bin/python scripts/run_validator.py \
   --netuid 78 --network finney \
   --wallet <your-wallet> --hotkey sentinel-validator \
-  --measurement <the measurement from measurements.json> \
+  --measurement <the sentinel-miner measurement from measurements.json> \
   --tdx-mrtd <tdx.mrtd from measurements.json> \
   --tdx-db-cert image/secureboot/db.der \
+  --random-probe-measurement <the sentinel-chat measurement from measurements.json> \
   --burn 1.0 --burn-uid 0
 ```
 

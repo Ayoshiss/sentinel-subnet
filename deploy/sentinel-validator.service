@@ -29,6 +29,7 @@ ExecStart=/opt/sentinel/.venv/bin/python scripts/run_validator.py \
     --measurement ${MEASUREMENT} \
     --tdx-mrtd ${TDX_MRTD} \
     --tdx-db-cert /opt/sentinel/image/secureboot/db.der \
+    --random-probe-measurement ${RANDOM_PROBE} \
     --burn ${BURN} \
     --burn-uid 0
 
