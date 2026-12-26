@@ -30,6 +30,7 @@ ExecStart=/opt/sentinel/.venv/bin/python scripts/run_validator.py \
     --tdx-mrtd ${TDX_MRTD} \
     --tdx-db-cert /opt/sentinel/image/secureboot/db.der \
     --random-probe-measurement ${RANDOM_PROBE} \
+    --random-probe-measurement ${RANDOM_PROBE_2} \
     --burn ${BURN} \
     --burn-uid 0
 

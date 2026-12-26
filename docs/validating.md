@@ -124,7 +124,8 @@ Score the subnet without submitting anything:
   --measurement <the sentinel-miner measurement from measurements.json> \
   --tdx-mrtd <tdx.mrtd from measurements.json> \
   --tdx-db-cert image/secureboot/db.der \
-  --random-probe-measurement <the sentinel-chat measurement from measurements.json> \
+  --random-probe-measurement <the sentinel-chat-v8 measurement from measurements.json> \
+  --random-probe-measurement <the sentinel-chat-v9 measurement from measurements.json> \
   --burn 1.0 --burn-uid 0 \
   --once --dry-run
 ```
@@ -133,11 +134,12 @@ You should see each miner scored across five axes. `--once` runs a single round
 and exits, `--dry-run` skips the on-chain submission. Together they let you check
 your setup without spending a transaction or publishing a bad weight set.
 
-**`--random-probe-measurement` names the images with the larger sample data**,
-listed as `sentinel-chat` in measurements.json. Their miners get a different
-question each round, checked against the known answer. Leave it out and they are
-compared with miners that hold the smaller data, disagree with them, and score
-zero. Repeat it if more than one is listed.
+**`--random-probe-measurement` names the images with the larger sample data.**
+Give it once for every `sentinel-chat` image in measurements.json, now v8 and
+v9. Their miners get a different question each round, checked against the known
+answer. Leave one out and its miners are compared with miners that hold the
+smaller data, disagree with them, and score zero. This setting is not read from
+the chain: when a new `sentinel-chat` image is approved, add it and restart.
 
 **`--burn` follows the subnet, not your preference.** It is the share of miner
 emission sent to uid 0 instead of to miners. On 78 it is currently `1.0`: miners
@@ -155,7 +157,8 @@ also see it on the metagraph, where uid 0 receives the burned share.
   --measurement <the sentinel-miner measurement from measurements.json> \
   --tdx-mrtd <tdx.mrtd from measurements.json> \
   --tdx-db-cert image/secureboot/db.der \
-  --random-probe-measurement <the sentinel-chat measurement from measurements.json> \
+  --random-probe-measurement <the sentinel-chat-v8 measurement from measurements.json> \
+  --random-probe-measurement <the sentinel-chat-v9 measurement from measurements.json> \
   --burn 1.0 --burn-uid 0
 ```
 
@@ -261,7 +264,8 @@ weights submitted: success=True
   5000ms. **Do not change this.** It is protocol rather than preference: two
   validators using different ceilings produce different weights for the same
   miner, and Yuma penalises whoever ends up outside consensus.
-- **correct** is agreement with the majority of verified miners.
+- **correct** is agreement with the majority of verified miners, or with the
+  known answer for `sentinel-chat` miners.
 - **cache** is zero if the miner allowed its attested reply to be cached. A
   cached body reaches the next caller without the proof that belongs to it.
 - **nonce** is scored separately from attestation, so a miner replaying an old
@@ -285,6 +289,10 @@ allowlist yet. See step 4.
 be read and your fallback is stale or incomplete: `--measurement`, `--tdx-mrtd`
 and `--tdx-db-cert` all need to match measurements.json. Check them against it
 before assuming the miners are dishonest.
+
+**One miner shows `correct=0.00` and passes everything else.** If it runs a
+`sentinel-chat` image, that image is missing from `--random-probe-measurement`.
+See step 5.
 
 **No miners advertising an endpoint.** Either nobody is mining, or ServeAxon is
 rate limited (50 blocks per neuron) and a miner has not published yet.
