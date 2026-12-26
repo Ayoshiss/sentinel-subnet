@@ -10,8 +10,10 @@ has checked, for a nonce it chose, that:
   3. the TD is not debuggable (the host cannot read its memory),
   4. its firmware and boot registers (MRTD, RTMR0-3) are a row of Chutes'
      published measurement list,
-  5. REPORT_DATA[0:32] = SHA256(nonce_hex + e2e_pubkey_b64): the machine's
-     encryption key was made inside that TD,
+  5. REPORT_DATA[0:32] holds B = SHA256(nonce_hex + e2e_pubkey_b64): the
+     machine's encryption key was made inside that TD. From VM version 1.6 on it
+     holds a hash of B, the model's image, chute and config, and the GPU evidence
+     (see `_bound`), and the chute must be the one we asked for,
   6. REPORT_DATA[32:64] = SHA256(certificate public key), and that key signed
      the evidence body containing the same quote and nonce.
 
@@ -21,11 +23,13 @@ back encrypted to a key made here for that one request.
 
 Not checked: the GPU evidence (NVIDIA's verifier). The receipt says so.
 
-Machines whose evidence uses a newer REPORT_DATA layout than the one Chutes
-documents fail check 5 and are skipped, never trusted on faith.
+The published list says which version a machine runs, and so which layout check 5
+expects. A layout newer than these fails check 5 and is skipped, never trusted on
+faith.
 
-Written from Chutes' public "TEE Evidence Verification" documentation and the
-E2E wire format of the MIT-licensed `chutes-e2ee-transport`:
+Written from Chutes' public "TEE Evidence Verification" documentation, the rules
+of its public checker `chutes-attest` (0.13), and the E2E wire format of the
+MIT-licensed `chutes-e2ee-transport`:
 
   request  = ct_kem(1088) || nonce(12) || ChaCha20-Poly1305(k, gzip(JSON))
              k = HKDF-SHA256(shared, salt = ct_kem[:16], info = b"e2e-req-v1")
@@ -39,11 +43,12 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from cryptography import x509
@@ -61,6 +66,12 @@ TD_DEBUG = 1 << 0
 ALLOWED_TCB = frozenset({"UpToDate"})
 #: How long a verified machine is trusted before its evidence is fetched again.
 VERIFY_TTL = 600.0
+#: Chutes gives each caller one fresh evidence answer per chute per minute. Ask less often than that.
+EVIDENCE_GAP = 90.0
+#: How many verified machines to try when one is full.
+MAX_TRIES = 3
+#: From this VM version on, REPORT_DATA also binds the workload and the GPU evidence.
+BOUND_FROM = (1, 6, 0)
 #: How long the published measurement list is cached.
 MEASUREMENTS_TTL = 3600.0
 MAX_REPLY = 4 << 20
@@ -76,6 +87,10 @@ def _kdf(shared: bytes, kem_ct: bytes, info: bytes) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=kem_ct[:16], info=info).derive(shared)
 
 
+class MachineBusy(ToolError):
+    """A verified machine is full or restarting. Another one may answer."""
+
+
 @dataclass(frozen=True)
 class TeeVerdict:
     """A Chutes machine that passed every check, and what it passed."""
@@ -87,6 +102,7 @@ class TeeVerdict:
     version: str
     tcb: str
     checked_at: int
+    workload: bool = False  # the quote also names the chute it runs
 
     def receipt(self) -> dict[str, Any]:
         return {
@@ -97,9 +113,39 @@ class TeeVerdict:
             "vm_version": self.version,
             "tcb": self.tcb,
             "checked_at": self.checked_at,
-            "checks": ["nonce", "intel", "not_debug", "measurement", "key_binding", "signed_evidence"],
+            "checks": ["nonce", "intel", "not_debug", "measurement", "key_binding", "signed_evidence"]
+            + (["workload"] if self.workload else []),
             "not_checked": ["gpu"],
         }
+
+
+def _version(row: dict) -> tuple[int, ...]:
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", str(row.get("version") or ""))
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+
+
+def _bound(binding: bytes, chute_id: str, signed: dict, row: dict) -> bytes:
+    """REPORT_DATA[0:32] from VM version 1.6 on:
+
+    SHA256(binding || image digest || SHA256(chute id) || SHA256(config id)
+           || SHA256(GPU evidence text) || SHA256(NVSwitch evidence text))
+    """
+    work, gpu, switches = (signed.get(k) for k in ("workload", "gpu_evidence", "nvswitch_evidence"))
+    if not isinstance(work, dict) or not isinstance(gpu, str) or not isinstance(switches, str):
+        raise ToolError("signed evidence names no workload")
+    image, config = re.fullmatch(r"sha256:([0-9a-f]{64})", str(work.get("image_digest"))), work.get("config_id")
+    if not image or not isinstance(config, str):
+        raise ToolError("signed evidence names no workload")
+    if work.get("chute_id") != chute_id:
+        raise ToolError("the machine runs another model")
+    try:
+        found = json.loads(switches)
+    except ValueError:
+        found = None
+    if not isinstance(found, list) or len(found) != row.get("nvswitch_count"):
+        raise ToolError("NVSwitch evidence does not match the published image")
+    parts = b"".join(hashlib.sha256(x.encode()).digest() for x in (chute_id, config, gpu, switches))
+    return hashlib.sha256(binding + bytes.fromhex(image[1]) + parts).digest()
 
 
 def verify_instance(
@@ -125,6 +171,7 @@ def verify_instance(
     try:
         body_raw = base64.b64decode(evidence["attested_body"])
         body = json.loads(body_raw)
+        signed = dict(body["evidence"])
         quote = base64.b64decode(evidence["quote"])
         cert = x509.load_der_x509_certificate(base64.b64decode(evidence["certificate"]))
         signature = base64.b64decode(evidence["signature"])
@@ -134,8 +181,10 @@ def verify_instance(
     # 1. Fresh: it answers our nonce.
     if body.get("nonce") != nonce:
         raise ToolError("evidence does not answer our nonce")
-    # 6 (part). The signed body carries the very quote we are about to check.
-    if (body.get("evidence") or {}).get("tdx_quote") != evidence["quote"]:
+    # 6 (part). The signed body carries the very quote we are about to check. Machines
+    # call it `tdx_quote` up to version 1.4 and `quote` after that, never both.
+    named = [k for k in ("tdx_quote", "quote") if k in signed]
+    if len(named) != 1 or signed[named[0]] != evidence["quote"]:
         raise ToolError("signed evidence carries a different quote")
 
     # 2. Genuine Intel TDX, current TCB.
@@ -164,10 +213,15 @@ def verify_instance(
     if row is None:
         raise ToolError("measurements are not in the published list")
 
-    # 5. The key was made inside this TD, for this nonce.
+    # 5. The key was made inside this TD, for this nonce. The published row says which
+    # layout to expect, never the evidence, so no machine can ask for the older check.
+    binding = hashlib.sha256((nonce + pub_b64).encode()).digest()
+    is_bound = _version(row) >= BOUND_FROM
+    if is_bound:
+        binding = _bound(binding, chute_id, signed, row)
     rd_start = eventlog.BODY + eventlog.REPORT_DATA
     report_data = quote[rd_start : rd_start + 64]
-    if report_data[:32] != hashlib.sha256((nonce + pub_b64).encode()).digest():
+    if report_data[:32] != binding:
         raise ToolError("encryption key is not bound to the quote")
 
     # 6. The evidence was signed by the key the quote names.
@@ -189,7 +243,18 @@ def verify_instance(
         version=str(row.get("version", "")),
         tcb=status,
         checked_at=int(now),
+        workload=is_bound,
     )
+
+
+@dataclass
+class _Held:
+    """One evidence answer: every machine of a chute, for one nonce of ours."""
+
+    at: float
+    nonce: str
+    by_id: dict[str, dict]
+    checked: dict[tuple[str, str], TeeVerdict | None] = field(default_factory=dict)
 
 
 class ChutesTee:
@@ -215,7 +280,8 @@ class ChutesTee:
         self._clock = clock
         self._pinned = measurements
         self._measurements: tuple[float, list[dict]] | None = None
-        self._verified: dict[str, tuple[float, dict[str, TeeVerdict]]] = {}
+        self._held: dict[str, _Held] = {}
+        self._locks: dict[str, threading.Lock] = {}
 
     def __repr__(self) -> str:  # never print the key
         return f"ChutesTee(api={self.api!r})"
@@ -239,66 +305,84 @@ class ChutesTee:
         return inst
 
     def keep_warm(self, chute_ids, every: float = VERIFY_TTL * 0.8) -> threading.Thread:
-        """Re-check machines in the background so a user never waits for verification."""
+        """Fetch and check evidence in the background so a user never waits for it."""
         def loop() -> None:
             while True:
+                wait = every
                 for cid in chute_ids:
                     try:
                         self.refresh(cid)
-                    except Exception:  # noqa: BLE001 - try again next round
-                        pass
-                time.sleep(every)
+                    except Exception:  # noqa: BLE001 - what we hold stays valid until it expires
+                        wait = EVIDENCE_GAP
+                time.sleep(wait)
         t = threading.Thread(target=loop, name="chutes-tee-warm", daemon=True)
         t.start()
         return t
 
+    def _evidence(self, chute_id: str, max_age: float) -> _Held:
+        """What we hold if it is younger than `max_age`, else fresh evidence for a new nonce."""
+        with self._locks.setdefault(chute_id, threading.Lock()):  # one fetch at a time per chute
+            now = self._clock()
+            held = self._held.get(chute_id)
+            if held and now - held.at < max_age:
+                return held
+            nonce = secrets.token_hex(32)
+            answer = self._get(f"{self.api}/chutes/{chute_id}/evidence?nonce={nonce}", {})
+            entries = answer.get("evidence") if isinstance(answer, dict) else None
+            by_id = {e["instance_id"]: e for e in entries or [] if isinstance(e, dict) and e.get("instance_id")}
+            held = self._held[chute_id] = _Held(now, nonce, by_id)
+            return held
+
+    def _passing(self, chute_id: str, held: _Held, listing: list[dict]) -> list[tuple[dict, TeeVerdict]]:
+        """The listed machines that pass every check, each checked once per evidence and key."""
+        out = []
+        for listed in listing:
+            key = (str(listed.get("instance_id")), str(listed.get("e2e_pubkey")))
+            if key[0] not in held.by_id:
+                continue
+            if key not in held.checked:
+                try:
+                    held.checked[key] = verify_instance(
+                        chute_id, listed, held.by_id[key[0]], held.nonce, self.measurements(), self._intel, held.at
+                    )
+                except Exception:  # noqa: BLE001 - one bad machine is skipped, never trusted
+                    held.checked[key] = None
+            if held.checked[key]:
+                out.append((listed, held.checked[key]))
+        return out
+
     def verified(self, chute_id: str) -> dict[str, TeeVerdict]:
-        """Machines that passed every check, re-checked every VERIFY_TTL seconds."""
-        now = self._clock()
-        cached = self._verified.get(chute_id)
-        if cached and now - cached[0] < VERIFY_TTL and cached[1]:
-            return cached[1]
-        return self.refresh(chute_id)
+        """Listed machines that pass, on evidence no older than VERIFY_TTL seconds."""
+        passing = self._passing(chute_id, self._evidence(chute_id, VERIFY_TTL), self._listing(chute_id))
+        return {v.instance_id: v for _, v in passing}
 
     def refresh(self, chute_id: str) -> dict[str, TeeVerdict]:
-        """Fetch fresh evidence for our own nonce and keep only the machines that pass."""
-        now = self._clock()
-        nonce = secrets.token_hex(32)
-        evidence = self._get(f"{self.api}/chutes/{chute_id}/evidence?nonce={nonce}", {})
-        by_id = {e.get("instance_id"): e for e in (evidence.get("evidence") or [])} if isinstance(evidence, dict) else {}
-        rows = self.measurements()
-        passed: dict[str, TeeVerdict] = {}
-        for listed in self._listing(chute_id):
-            ev = by_id.get(listed.get("instance_id"))
-            if ev is None:
-                continue
-            try:
-                v = verify_instance(chute_id, listed, ev, nonce, rows, self._intel, now)
-            except ToolError:
-                continue  # skipped, never trusted
-            passed[v.instance_id] = v
-        self._verified[chute_id] = (now, passed)
-        return passed
+        """The same, on evidence fetched now for a nonce of our own."""
+        passing = self._passing(chute_id, self._evidence(chute_id, 0), self._listing(chute_id))
+        return {v.instance_id: v for _, v in passing}
 
     def invoke(self, chute_id: str, body: dict) -> tuple[dict, TeeVerdict]:
         """Send `body` to a verified machine, encrypted to it. Returns (reply JSON, verdict)."""
-        passed = self.verified(chute_id)
-        if not passed:
-            raise ToolError("no machine for this model could be verified right now, try another model")
-        # Fresh listing for single-use invocation nonces; only a machine whose
-        # listed key is still the verified one is used.
-        choices = [
-            (i, passed[i["instance_id"]])
-            for i in self._listing(chute_id)
-            if i.get("instance_id") in passed
-            and i.get("e2e_pubkey") == passed[i["instance_id"]].pubkey
-            and i.get("nonces")
-        ]
+        # A listing names five machines at random, with single-use nonces. Each is checked against
+        # the evidence we hold, so a machine we have not used before does not need a new fetch.
+        held = self._evidence(chute_id, VERIFY_TTL)
+        choices = self._passing(chute_id, held, self._listing(chute_id))
+        if not choices and self._clock() - held.at >= EVIDENCE_GAP:
+            # They may all have started after our evidence. Ask again, at most once per gap.
+            held = self._evidence(chute_id, EVIDENCE_GAP)
+            choices = self._passing(chute_id, held, self._listing(chute_id))
         if not choices:
-            self._verified.pop(chute_id, None)
-            raise ToolError("the verified machines for this model are busy, try again")
-        listed, verdict = choices[secrets.randbelow(len(choices))]
+            raise ToolError("no machine for this model could be verified right now, try another model")
+        choices = [(i, v) for i, v in choices if i.get("nonces")]
+        secrets.SystemRandom().shuffle(choices)
+        for listed, verdict in choices[:MAX_TRIES]:
+            try:
+                return self._send(chute_id, listed, verdict, body), verdict
+            except MachineBusy:
+                continue
+        raise ToolError("the verified machines for this model are busy, try again")
 
+    def _send(self, chute_id: str, listed: dict, verdict: TeeVerdict, body: dict) -> dict:
         mlkem = _mlkem()
         reply_key = mlkem.MLKEM768PrivateKey.generate()
         shared, kem_ct = mlkem.MLKEM768PublicKey.from_public_bytes(base64.b64decode(verdict.pubkey)).encapsulate()
@@ -329,4 +413,4 @@ class ChutesTee:
             reply = json.loads(text)
         except Exception:
             raise ToolError("could not open the model's encrypted answer") from None
-        return reply, verdict
+        return reply

@@ -70,7 +70,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from ..server import ToolError
-from .chutes_tee import ChutesTee
+from .chutes_tee import ChutesTee, MachineBusy
 
 KIND = "chat"
 ALG = "ECDH-P256+HKDF-SHA256+AES-256-GCM"
@@ -288,7 +288,7 @@ def _get_json(opener, url: str, headers: dict) -> Any:
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with opener.open(req, timeout=TIMEOUT) as resp:
-            return json.loads(resp.read(8 << 20))
+            return json.loads(resp.read(32 << 20))  # evidence is about 400 KB per 8-GPU machine
     except urllib.error.HTTPError as exc:
         raise ToolError(f"the model API answered {exc.code}") from None
     except (urllib.error.URLError, TimeoutError, ValueError):
@@ -301,7 +301,8 @@ def _post_bytes(opener, url: str, headers: dict, body: bytes) -> bytes:
         with opener.open(req, timeout=TIMEOUT) as resp:
             return resp.read(8 << 20)
     except urllib.error.HTTPError as exc:
-        raise ToolError(f"the model machine answered {exc.code}") from None
+        kind = MachineBusy if exc.code in (429, 502, 503) else ToolError
+        raise kind(f"the model machine answered {exc.code}") from None
     except (urllib.error.URLError, TimeoutError):
         raise ToolError("the model machine did not answer") from None
 
