@@ -15,6 +15,14 @@
       "note": "chat + miner on one machine; built from commit 5c32305; Authenticode SHA-384 of the UKI, the same on any host",
       "observed_in": "us-central1-a",
       "platform": "gcp-tdx"
+    },
+    {
+      "image": "sentinel-chat-v9",
+      "machine_type": "c3-standard-4",
+      "measurement": "13f59c877850483353983573de45a9715732beef6ed618a04a160019b90f11bf285407a635ce50c03b5adc9b4af8a091",
+      "note": "chat + miner on one machine; built from commit f500a30; Authenticode SHA-384 of the UKI, the same on any host",
+      "observed_in": "us-central1-a",
+      "platform": "gcp-tdx"
     }
   ],
   "netuid": 554,
