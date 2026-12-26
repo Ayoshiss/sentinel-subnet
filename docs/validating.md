@@ -146,6 +146,15 @@ miners join. A validator using a different value ends up outside consensus, and
 Yuma penalises it. Check the current value with us before changing it; you can
 also see it on the metagraph, where uid 0 receives the burned share.
 
+**The reward allowlist follows the subnet too.** With `--reward-hotkey-file`
+(or `REWARD_HOTKEYS_FILE` in `validator.env`), only the listed miner hotkeys are
+paid the unburned share. Every other miner is still scored and still counts in
+the correctness vote, but gets exactly 0, and if no listed miner earns anything
+that round the whole row goes to uid 0. So `--burn 0.97` with an allowlist pays
+0.03 to listed miners by score, and nothing to anyone else. The file is re-read
+each round; `deploy/reward-hotkeys.txt.example` shows the format. Use the same
+list as the other validators on 78, or your weights disagree with theirs.
+
 ## 6. Run it continuously
 
 ```bash
