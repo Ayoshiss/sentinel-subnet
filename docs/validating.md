@@ -124,8 +124,8 @@ Score the subnet without submitting anything:
   --measurement <the sentinel-miner measurement from measurements.json> \
   --tdx-mrtd <tdx.mrtd from measurements.json> \
   --tdx-db-cert image/secureboot/db.der \
-  --random-probe-measurement <the sentinel-chat-v8 measurement from measurements.json> \
   --random-probe-measurement <the sentinel-chat-v9 measurement from measurements.json> \
+  --random-probe-measurement <the sentinel-chat-v9-1 measurement from measurements.json> \
   --burn 1.0 --burn-uid 0 \
   --once --dry-run
 ```
@@ -135,8 +135,8 @@ and exits, `--dry-run` skips the on-chain submission. Together they let you chec
 your setup without spending a transaction or publishing a bad weight set.
 
 **`--random-probe-measurement` names the images with the larger sample data.**
-Give it once for every `sentinel-chat` image in measurements.json, now v8 and
-v9. Their miners get a different question each round, checked against the known
+Give it once for every `sentinel-chat` image in measurements.json, now v9 and
+v9-1. Their miners get a different question each round, checked against the known
 answer. Leave one out and its miners are compared with miners that hold the
 smaller data, disagree with them, and score zero. This setting is not read from
 the chain: when a new `sentinel-chat` image is approved, add it and restart.
@@ -157,8 +157,8 @@ also see it on the metagraph, where uid 0 receives the burned share.
   --measurement <the sentinel-miner measurement from measurements.json> \
   --tdx-mrtd <tdx.mrtd from measurements.json> \
   --tdx-db-cert image/secureboot/db.der \
-  --random-probe-measurement <the sentinel-chat-v8 measurement from measurements.json> \
   --random-probe-measurement <the sentinel-chat-v9 measurement from measurements.json> \
+  --random-probe-measurement <the sentinel-chat-v9-1 measurement from measurements.json> \
   --burn 1.0 --burn-uid 0
 ```
 

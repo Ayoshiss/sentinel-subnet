@@ -12,28 +12,20 @@
  },
  "measurements": [
   {
-   "image": "sentinel-chat-v7",
-   "machine_type": "c3-standard-4",
-   "platform": "gcp-tdx",
-   "observed_in": "us-central1-a",
-   "measurement": "f897d3094ffd918b129e296bac647c6a4094b67972cfff51a3de26c907f66f0e77228b200b2218910561dae8963d439a",
-   "note": "chat.key + chat.complete; built from commit bfd5db3; Authenticode SHA-384 of the UKI, the same on any host"
-  },
-  {
-   "image": "sentinel-chat-v8",
-   "machine_type": "c3-standard-4",
-   "platform": "gcp-tdx",
-   "observed_in": "us-central1-a",
-   "measurement": "362e27f00e9b5ac4367a50923ca671364a3a65f9fa796bc82ca6ec148bb717f7128f48917ac677a17519c3bfdc062f91",
-   "note": "chat + subnet 78 miner on one machine; the model's TEE machine is verified, then the request is encrypted to it; built from commit 5c32305; Authenticode SHA-384 of the UKI, the same on any host"
-  },
-  {
    "image": "sentinel-chat-v9",
    "machine_type": "c3-standard-4",
    "platform": "gcp-tdx",
    "observed_in": "us-central1-a",
    "measurement": "13f59c877850483353983573de45a9715732beef6ed618a04a160019b90f11bf285407a635ce50c03b5adc9b4af8a091",
    "note": "chat + subnet 78 miner on one machine; the model's TEE machine is verified (older and newer proof formats), then the request is encrypted to it; built from commit f500a30; Authenticode SHA-384 of the UKI, the same on any host"
+  },
+  {
+   "image": "sentinel-chat-v9-1",
+   "machine_type": "c3-standard-4",
+   "platform": "gcp-tdx",
+   "observed_in": "us-central1-a",
+   "measurement": "1eda165db4048c5ab0fb4331ee77e121deea589bc4bb31f7e1ea3bc055fa4db323c325c38a931930f24a1327764a75f8",
+   "note": "chat + subnet 78 miner on one machine; the model's TEE machine is verified (older and newer proof formats), then the request is encrypted to it; built from commit 512559e; Authenticode SHA-384 of the UKI, the same on any host"
   }
  ]
 }
