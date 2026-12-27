@@ -120,3 +120,19 @@ def test_the_engine_still_refuses_writes_after_a_rollback(live_db):
     for _ in range(2):
         with pytest.raises(QueryError, match="read-only transaction"):
             live_db.query("CREATE TEMP TABLE should_not_exist (id int)")
+
+
+def test_a_dropped_connection_is_reopened_and_still_read_only(live_db):
+    """A server may end a connection at any time: a restart, a failover, or a
+    change of address on our side. The next query must not notice."""
+    import psycopg
+
+    from sentinel.database import QueryError
+
+    before = live_db._conn.info.backend_pid
+    with psycopg.connect(DATABASE_URL, autocommit=True) as other:
+        other.execute("SELECT pg_terminate_backend(%s)", (before,))
+    assert live_db.query("SELECT 1 AS ok").rows == [[1]]
+    assert live_db._conn.info.backend_pid != before
+    with pytest.raises(QueryError, match="read-only transaction"):
+        live_db.query("CREATE TEMP TABLE should_not_exist (id int)")

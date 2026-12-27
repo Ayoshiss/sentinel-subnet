@@ -17,8 +17,12 @@ right rows. Point `PostgresDatabase` at a live instance for that.
 from __future__ import annotations
 
 import json
+import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol, Sequence
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -207,8 +211,29 @@ class SqliteDatabase:
 
 # --- Real backend -------------------------------------------------------------
 
+#: A connection can die without a word: the other side stops answering and no
+#: reset ever comes. By default that is noticed after 15 minutes to 2 hours,
+#: with every query waiting behind it; these notice it within about a minute.
+#: A slow query is not affected, the server still answers at this level.
+TCP_LIVENESS = {
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 30_000,  # milliseconds, Linux only
+}
+
+#: After a failed reconnect, queries are refused at once for this long, instead
+#: of each one waiting its turn for a server that is down.
+RECONNECT_PAUSE_SECONDS = 5.0
+
+
 class PostgresDatabase:
     """Real Postgres client, constructed from KBS-released credentials.
+
+    A lost connection is opened again by the next query. The credential stays in
+    the enclave's memory, so this needs no restart and no new release. The same
+    holds at startup: with the database down this still constructs, so whatever
+    else the enclave serves is not held up by it.
 
     `psycopg` is imported lazily so that tests, CI and the demo never require a
     database driver to be installed.
@@ -230,18 +255,32 @@ class PostgresDatabase:
 
         import threading
 
-        import psycopg
-
         self.credentials = credentials
         self.closed = False
+        self._connect_timeout = connect_timeout
+        self._read_only = read_only
+        self._reconnect_after = 0.0
         # One connection, shared by the server's request threads. Each query
         # runs in its own transaction, ended before the lock is released, so
         # one caller's rollback never lands in another caller's transaction.
         self._lock = threading.Lock()
+        self._conn = None
         try:
-            self._conn = psycopg.connect(credentials.dsn, connect_timeout=connect_timeout)
+            self._reconnect()
+        except QueryError:  # logged there; the next query tries again
+            pass
+
+    def _connect(self):
+        """Open the connection. Also used to reopen it, so a reopened
+        connection is never less restricted than the first one."""
+        import psycopg
+
+        try:
+            conn = psycopg.connect(
+                self.credentials.dsn, connect_timeout=self._connect_timeout, **TCP_LIVENESS
+            )
         except Exception as exc:
-            raise QueryError(f"could not connect to {credentials.resource}: {exc}") from exc
+            raise QueryError(f"could not connect to {self.credentials.resource}: {exc}") from exc
         # The engine refuses writes, not a keyword filter. See the note in
         # SqliteDatabase: filtering the first keyword is a denylist and leaks.
         #
@@ -256,40 +295,78 @@ class PostgresDatabase:
         # else, so data out of scope is unreachable rather than merely
         # unrequested. This stops the connection writing; the role stops it
         # reading what it should never see.
-        if read_only:
+        if self._read_only:
             try:
-                self._conn.read_only = True
+                conn.read_only = True
             except Exception as exc:
+                conn.close()
                 raise QueryError(f"could not open a read-only session: {exc}") from exc
+        return conn
+
+    def _dead(self) -> bool:
+        return self._conn is None or self._conn.closed
+
+    def _reconnect(self) -> None:
+        """Open a connection where there is none. Call with the lock held.
+
+        The caller is told only that there is no connection. The driver's
+        message names the database's host and user, which are not theirs to see.
+        """
+        resource = self.credentials.resource
+        message = f"no connection to {resource} right now, try again in a few seconds"
+        if time.monotonic() < self._reconnect_after:
+            raise QueryError(message)
+        first = self._conn is None
+        try:
+            self._conn = self._connect()
+        except QueryError as exc:
+            self._reconnect_after = time.monotonic() + RECONNECT_PAUSE_SECONDS
+            logger.warning("no connection to %s: %s", resource, type(exc.__cause__).__name__)
+            raise QueryError(message) from None
+        logger.info("%s to %s", "connected" if first else "reconnected", resource)
 
     def query(self, sql: str, params: Sequence[Any] = ()) -> QueryResult:
-        if self.closed:
-            raise QueryError("query on a closed database")
         with self._lock:
+            if self.closed:
+                raise QueryError("query on a closed database")
+            if self._dead():
+                self._reconnect()
             try:
-                with self._conn.cursor() as cur:
-                    cur.execute(sql, tuple(params) or None)
-                    if cur.description is None:  # non-SELECT
-                        return QueryResult(columns=[], rows=[])
-                    columns = [d[0] for d in cur.description]
-                    rows = [list(r) for r in cur.fetchall()]
-                    return QueryResult(columns=columns, rows=rows)
-            except Exception as exc:
-                raise QueryError(f"query failed: {exc}") from exc
-            finally:
-                # End the transaction every time. Left open, a failed query
-                # aborts it and every later query is refused until restart,
-                # and a successful one holds a snapshot on the customer's
-                # database indefinitely. Nothing is ever written, so there is
-                # nothing to commit. The session stays read-only: that is a
-                # connection setting, applied again to each new transaction.
-                try:
-                    self._conn.rollback()
-                except Exception:  # noqa: BLE001 - a dead connection fails the next query
-                    pass
+                return self._run(sql, params)
+            except QueryError:
+                # Ask once more if the connection died under the query: nobody
+                # got an answer, and a read-only query changed nothing.
+                if not (self._dead() and self._read_only):
+                    raise
+            self._reconnect()
+            return self._run(sql, params)
+
+    def _run(self, sql: str, params: Sequence[Any]) -> QueryResult:
+        try:
+            with self._conn.cursor() as cur:
+                cur.execute(sql, tuple(params) or None)
+                if cur.description is None:  # non-SELECT
+                    return QueryResult(columns=[], rows=[])
+                columns = [d[0] for d in cur.description]
+                rows = [list(r) for r in cur.fetchall()]
+                return QueryResult(columns=columns, rows=rows)
+        except Exception as exc:
+            raise QueryError(f"query failed: {exc}") from exc
+        finally:
+            # End the transaction every time. Left open, a failed query
+            # aborts it and every later query is refused until restart,
+            # and a successful one holds a snapshot on the customer's
+            # database indefinitely. Nothing is ever written, so there is
+            # nothing to commit. The session stays read-only: that is a
+            # connection setting, applied again to each new transaction.
+            try:
+                self._conn.rollback()
+            except Exception:  # noqa: BLE001 - a dead connection is reopened by the next query
+                pass
 
     def close(self) -> None:
-        if not self.closed:
-            with self._lock:
-                self._conn.close()
-            self.closed = True
+        with self._lock:
+            if not self.closed:
+                self.closed = True
+                if self._conn is not None:
+                    self._conn.close()

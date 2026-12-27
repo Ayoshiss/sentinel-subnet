@@ -19,7 +19,8 @@ import threading
 import pytest
 from bittensor.sp_core import Keypair
 
-from sentinel.attestation import sha384
+from sentinel.attestation import new_nonce, sha384
+from sentinel.serving.client import MinerClient, MinerClientError
 from sentinel.validating import MinerEvaluator, MinerTarget
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
@@ -148,6 +149,29 @@ def test_an_unseeded_daemon_fails_the_probe_rather_than_serving_nothing(daemon):
         )[0]
         assert outcome.scores.correctness == 0.0
         assert outcome.weight < 1.0
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_one_database_being_down_does_not_stop_the_rest(daemon):
+    """A machine serves several scopes. The demo's database being down when it
+    starts must not keep the chat, or anything else, from starting."""
+    pytest.importorskip("psycopg")
+    hotkey = Keypair.create_from_uri("//DaemonMiner")
+    server, _, _ = daemon.build_miner(
+        daemon_args(daemon, scope=["books=sqlite:///", "demo=postgresql://reader:x@127.0.0.1:1/app"]),
+        hotkey.ss58_address,
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = MinerClient(
+            base_url_of(server), Keypair.create_from_uri("//Validator"), hotkey.ss58_address
+        )
+        answer = client.call("books.query", {"sql": "SELECT 1 AS ok"}, new_nonce())
+        assert answer["result"]["rows"] == [[1]]
+        with pytest.raises(MinerClientError, match="no connection to demo right now"):
+            client.call("demo.query", {"sql": "SELECT 1"}, new_nonce())
     finally:
         server.shutdown()
         server.server_close()
