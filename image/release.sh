@@ -45,8 +45,9 @@ attach_out() {
 write_out() {
   ssh_builder "sudo sh -c 'set -e; dev=/dev/disk/by-id/google-$OUT_DISK; out=/build/sentinel/image/mkosi.output; \
     [ -b \$dev ] || { echo \$dev is not a block device >&2; exit 1; }; \
-    dd if=\$out/sentinel-miner.raw of=\$dev bs=4M conv=fsync status=none; sync; \
-    blockdev --rereadpt \$dev; udevadm settle; \
+    dd if=\$out/sentinel-miner.raw of=\$dev bs=4M conv=fsync status=none; sync; udevadm settle; \
+    for i in 1 2 3 4 5; do blockdev --rereadpt \$dev && break; [ \$i = 5 ] && exit 1; sleep 2; done; \
+    udevadm settle; \
     mcopy -n -i \${dev}-part1 ::/EFI/BOOT/BOOTX64.EFI /tmp/readback.efi; \
     cmp /tmp/readback.efi \$out/sentinel-miner.signed.efi; rm /tmp/readback.efi; \
     echo the disk holds the signed boot file'"
