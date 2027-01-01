@@ -89,6 +89,63 @@ def replay(evs: list[Event]) -> dict[str, str]:
     return {f"RTMR{i - 1}": v.hex() for i, v in mrs.items()}
 
 
+#: Events whose digest is the hash of their own data, so the data can be believed.
+_TIED = {
+    EV_EFI_VARIABLE_DRIVER_CONFIG,
+    EV_EFI_VARIABLE_AUTHORITY,
+    EV_EFI_GPT_EVENT,
+    EV_EFI_ACTION,
+    EV_SEPARATOR,
+}
+#: The fixed strings the TD firmware logs around a boot attempt.
+_ACTIONS = {
+    b"Calling EFI Application from Boot Option",
+    b"Returning from EFI Application from Boot Option",
+    b"Exit Boot Services Invocation",
+    b"Exit Boot Services Returned with Success",
+}
+
+
+def record_problem(evs: list[Event]) -> str:
+    """Why the log's descriptions cannot be believed; empty when they can.
+
+    The registers absorb digests only. An event's type and data arrive beside
+    its digest unsigned, so every one the boot policy reads is tied back to the
+    digest here. Call after `replay` has matched the quote.
+    """
+    secure_boot = []
+    for e in evs:
+        if e.type == EV_NO_ACTION:
+            continue
+        if e.mr not in (1, 2, 3, 4) or len(e.digest) != 48:
+            return "an event was never measured into a register"
+        if e.type in _TIED and hashlib.sha384(e.data).digest() != e.digest:
+            return "an event's data does not match its digest"
+        if e.type == EV_EFI_ACTION and e.data not in _ACTIONS:
+            return "unknown firmware action"
+        if e.type == EV_SEPARATOR and e.data != bytes(4):
+            return "unexpected separator"
+        if e.type == EV_EFI_GPT_EVENT and e.data[:8] != b"EFI PART":
+            return "unexpected partition table event"
+        if e.type in (EV_EFI_VARIABLE_DRIVER_CONFIG, EV_EFI_VARIABLE_AUTHORITY) and e.mr != 1:
+            return "a firmware variable is in the wrong register"
+        if e.type == EV_EFI_VARIABLE_DRIVER_CONFIG and e.variable()[0] == "SecureBoot":
+            secure_boot.append(e)
+    if len(secure_boot) != 1:
+        return "Secure Boot state is not recorded exactly once"
+    # The same variable switched off, or empty, may appear nowhere, whatever it
+    # is labelled.
+    data = secure_boot[0].data
+    head = data[: len(data) - len(secure_boot[0].variable()[1])]
+    never = {
+        hashlib.sha384(head[:24] + struct.pack("<Q", 1) + head[32:] + b"\0").digest(),
+        hashlib.sha384(head[:24] + bytes(8) + head[32:]).digest(),
+    }
+    if any(e.digest in never for e in evs):
+        return "Secure Boot was off"
+    return ""
+
+
 def boot_policy(evs: list[Event], *, uki: str, db_cert: bytes) -> list[str]:
     """Reasons to refuse this boot; empty means it passes.
 
@@ -99,6 +156,8 @@ def boot_policy(evs: list[Event], *, uki: str, db_cert: bytes) -> list[str]:
     quote, otherwise the log proves nothing.
     """
     failures = []
+    if problem := record_problem(evs):
+        failures.append(problem)
     config = {e.variable()[0]: e.variable()[1] for e in evs if e.type == EV_EFI_VARIABLE_DRIVER_CONFIG}
     if config.get("SecureBoot") != b"\x01":
         failures.append("Secure Boot is off, so a boot entry can replace the embedded command line")

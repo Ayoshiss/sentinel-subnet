@@ -216,6 +216,37 @@ function variable(e) {
   return [name, e.data.subarray(32 + len * 2)];
 }
 
+const TIED = new Set([EV_EFI_VARIABLE_DRIVER_CONFIG, EV_EFI_VARIABLE_AUTHORITY, EV_EFI_GPT_EVENT, EV_EFI_ACTION, EV_SEPARATOR]);
+const ACTIONS = new Set([
+  "Calling EFI Application from Boot Option", "Returning from EFI Application from Boot Option",
+  "Exit Boot Services Invocation", "Exit Boot Services Returned with Success",
+]);
+
+// Why the log's descriptions cannot be believed; "" when they can. The registers
+// absorb digests only, so everything bootPolicy reads is tied to its digest here.
+export async function recordProblem(evs) {
+  const text = (b) => new TextDecoder().decode(b);
+  const secureBoot = [];
+  for (const e of evs) {
+    if (e.type === EV_NO_ACTION) continue;
+    if (![1, 2, 3, 4].includes(e.mr) || e.digest.length !== 48) return "an event was never measured into a register";
+    if (TIED.has(e.type) && hex(await sha384(e.data)) !== hex(e.digest)) return "an event's data does not match its digest";
+    if (e.type === EV_EFI_ACTION && !ACTIONS.has(text(e.data))) return "unknown firmware action";
+    if (e.type === EV_SEPARATOR && (e.data.length !== 4 || e.data.some((x) => x))) return "unexpected separator";
+    if (e.type === EV_EFI_GPT_EVENT && text(e.data.subarray(0, 8)) !== "EFI PART") return "unexpected partition table event";
+    if ((e.type === EV_EFI_VARIABLE_DRIVER_CONFIG || e.type === EV_EFI_VARIABLE_AUTHORITY) && e.mr !== 1) return "a firmware variable is in the wrong register";
+    if (e.type === EV_EFI_VARIABLE_DRIVER_CONFIG && variable(e)[0] === "SecureBoot") secureBoot.push(e);
+  }
+  if (secureBoot.length !== 1) return "Secure Boot state is not recorded exactly once";
+  // The same variable switched off, or empty, may appear nowhere, whatever it is labelled.
+  const data = secureBoot[0].data, size = data.length - variable(secureBoot[0])[1].length;
+  const off = new Uint8Array(size + 1), none = new Uint8Array(size);
+  off.set(data.subarray(0, size)); none.set(data.subarray(0, size));
+  new DataView(off.buffer).setBigUint64(24, 1n, true); new DataView(none.buffer).setBigUint64(24, 0n, true);
+  const never = [hex(await sha384(off)), hex(await sha384(none))];
+  return evs.some((e) => never.includes(hex(e.digest))) ? "Secure Boot was off" : "";
+}
+
 export function bootPolicy(evs, uki, dbCert) {
   const failures = [];
   const config = {};
@@ -319,6 +350,8 @@ export async function verifyProof(proofText, opts) {
       const replayed = await replay(evs);
       const bad = ["RTMR0", "RTMR1", "RTMR2"].filter((r) => replayed[r] !== regs[r]);
       if (bad.length) throw new Error(`the boot log does not match what the chip signed (${bad.join(", ")})`);
+      const problem = await recordProblem(evs);
+      if (problem) throw new Error(`the boot log cannot be believed: ${problem}`);
       const approved = new Set((reg.measurements || []).map((m) => m.measurement));
       const images = evs.filter((e) => e.type === EV_EFI_BOOT_SERVICES_APPLICATION).map((e) => hex(e.digest));
       uki = images.find((i) => approved.has(i)) || null;

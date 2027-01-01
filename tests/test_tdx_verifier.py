@@ -10,6 +10,7 @@ REPORT_DATA is a random nonce rather than a response binding, so each is
 verified against its own nonce.
 """
 
+import dataclasses
 import hashlib
 import json
 import pathlib
@@ -125,6 +126,48 @@ def test_an_edited_event_log_is_refused():
     assert edited != log("sb-A")
     with pytest.raises(VerificationError, match="does not replay"):
         make().verify(quote("sb-A"), edited)
+
+
+def _with(evs, i, **changes):
+    return [dataclasses.replace(e, **changes) if n == i else e for n, e in enumerate(evs)]
+
+
+def test_every_description_the_policy_reads_is_tied_to_its_digest():
+    evs = eventlog.events(log("sb-A"))
+    assert eventlog.record_problem(evs) == ""
+    tried = 0
+    for i, e in enumerate(evs):
+        if e.type not in eventlog._TIED:
+            continue
+        for at in range(0, len(e.data), 97 if len(e.data) > 1000 else 7):
+            edited = bytearray(e.data)
+            edited[at] ^= 1
+            assert eventlog.record_problem(_with(evs, i, data=bytes(edited)))
+            tried += 1
+    assert tried > 300
+
+
+def test_a_log_with_an_edited_description_is_refused_end_to_end():
+    raw = log("sb-A")
+    table = next(e for e in eventlog.events(raw) if e.type == eventlog.EV_EFI_GPT_EVENT)
+    at = raw.index(table.data) + 200
+    edited = raw[:at] + bytes([raw[at] ^ 1]) + raw[at + 1 :]
+    with pytest.raises(VerificationError, match="does not match its digest"):
+        make().verify(quote("sb-A"), edited)
+
+
+def test_an_event_no_register_absorbed_is_refused():
+    evs = eventlog.events(log("sb-A"))
+    i = next(n for n, e in enumerate(evs) if e.type == eventlog.EV_EFI_VARIABLE_DRIVER_CONFIG)
+    assert "never measured" in eventlog.record_problem(_with(evs, i, mr=0))
+
+
+def test_secure_boot_off_is_seen_in_the_digests_not_only_the_description():
+    assert "Secure Boot was off" in eventlog.record_problem(eventlog.events(log("sb-off-evil")))
+
+
+def test_a_boot_after_refused_attempts_is_still_accepted():
+    assert eventlog.record_problem(eventlog.events(log("sb-after-tests"))) == ""
 
 
 def test_garbage_in_place_of_an_event_log_is_refused_not_crashed():

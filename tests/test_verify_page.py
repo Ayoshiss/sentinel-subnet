@@ -7,14 +7,17 @@ two in step: the same captured answer must pass, and the same tampering must
 fail at the same check. Needs Node 18 or later; skipped without it.
 """
 
+import base64
 import json
 import pathlib
 import shutil
 import subprocess
+import zlib
 
 import pytest
 
 from sentinel.database import canonical
+from sentinel.tdx import eventlog
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EVIDENCE = ROOT / "docs" / "evidence" / "tdx-verity-image-2026-11-06"
@@ -104,6 +107,21 @@ def test_tampering_fails_where_the_validator_fails(real):
     for r, check in zip(results, expect):
         assert r["ok"] is False, check
         assert r["checks"][check][0] is False, (check, r["checks"][check])
+
+
+def test_the_page_refuses_an_edited_description_in_the_boot_log(real):
+    proof, registry, _ = real
+    raw = zlib.decompress(base64.b64decode(proof["event_log"]))
+    tied = [e for e in eventlog.events(raw) if e.type in eventlog._TIED and len(e.data) > 8]
+    cases = []
+    for e in tied:
+        at = raw.index(e.data) + len(e.data) // 2
+        edited = raw[:at] + bytes([raw[at] ^ 1]) + raw[at + 1 :]
+        cases.append(case(dict(proof, event_log=base64.b64encode(zlib.compress(edited)).decode()), registry))
+    assert len(cases) > 5
+    for r in run(cases)["cases"]:
+        assert r["ok"] is False and r["checks"]["image"][0] is False
+        assert "does not match its digest" in r["checks"]["image"][1]
 
 
 def test_a_pasted_answer_must_say_in_text_what_the_chip_signed(real):
