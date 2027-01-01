@@ -14,7 +14,7 @@ Before you can type anything, the page asks the machine's Intel chip for a proof
 4. **Made just now.** The proof answers a random number your browser made a moment ago.
 5. **Yours.** The chip signed whose box it is, and which https key it holds.
 
-You can look at the same checks later: click the τ on the start screen of the chat.
+You can look at the same checks later: in the chat, press New chat and click the chip above the message box.
 
 ## Check a box without our page
 
