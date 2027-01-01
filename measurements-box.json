@@ -12,11 +12,11 @@
   },
   "measurements": [
     {
-      "image": "sentinel-box-1",
+      "image": "sentinel-box-2",
       "machine_type": "c3-standard-4",
       "platform": "gcp-tdx",
       "observed_in": "us-central1-a",
-      "measurement": "72ca5dc2b8782c894828a2ef9a9986f29db60a4a2184fd5ab6610d18c82bb98b3645fa1cf77a93fcd63db2f9b65e9a82",
+      "measurement": "6bfc8dbf2cff0fbf78b6d1ab116753d8561a64dfb55861004adfaa6ba72a3066ac27a31efc1119d996dc1b8aee4c008a",
       "note": "built twice with the same result, recipe in box/image, Ubuntu packages of 2026-12-30"
     }
   ]

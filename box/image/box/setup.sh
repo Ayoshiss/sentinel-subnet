@@ -8,5 +8,6 @@ for p in connect bb-account bb-ai provider-codex provider-claude-code provider-a
 sure bb settings general onboardingCompletedAt "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
 sure bb settings general showKeyboardHints false
 sure bb concurrency-limit global 4   # jobs at once; the rest wait their turn. bb allows one per processor, and twelve at once filled 2 GB and took the whole box down (31 Dec)
+sure bb settings general idleProviderSessionTimeoutMinutes 5   # an agent that has answered keeps about 120 MB; bb closes it after 30 minutes, we after 5. The chat stays, the next message starts it again
 sure bb theme set default   # one grey look; an old box may still have a colour
 grep -q FAILED ~/.bb/setup.log && echo "setup incomplete" || echo "setup done"
