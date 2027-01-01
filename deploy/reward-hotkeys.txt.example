@@ -1,0 +1,13 @@
+# Miner hotkeys that may be paid the unburned share. Copy to
+# /etc/sentinel/reward-hotkeys.txt and point REWARD_HOTKEYS_FILE at it.
+#
+# One SS58 hotkey per line. Anything after the key, or after a #, is a comment,
+# so a line can carry the miner's name. Blank lines are ignored. A line that is
+# not a hotkey makes the file invalid: at startup the validator refuses to run,
+# later it keeps the last good list and logs an error.
+#
+# Listed by hotkey, not uid: uids are reused when miners deregister.
+# A hotkey not on this list is scored as usual and paid exactly 0.
+
+# qualified miners
+5XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX   example-miner
