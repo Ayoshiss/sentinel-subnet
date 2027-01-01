@@ -1,0 +1,11 @@
+[Unit]
+Description=A new local pass between the agent and the AI at every start
+Before=box-ai.service box-screen.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=box-pass
+RuntimeDirectoryMode=0755
+ExecStart=/bin/sh -c 'umask 077; printf "SEALED_AI_PASS=%%s\n" "$(head -c 24 /dev/urandom | base64 | tr +/ -_)" > /run/box-pass/env; chown root:boxpass /run/box-pass/env; chmod 0440 /run/box-pass/env'
+[Install]
+WantedBy=multi-user.target

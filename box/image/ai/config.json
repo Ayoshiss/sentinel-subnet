@@ -1,0 +1,31 @@
+{
+ "per_day": 100,
+ "max_tokens": 16384,
+ "models": {
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE": "567d2b06-2bd7-5df8-9d45-a4164743116c",
+  "zai-org/GLM-5.2-TEE": "08901219-159f-55a7-87cf-9d0d02744668",
+  "moonshotai/Kimi-K3.1-Pro-TEE": "fc087156-7968-52d0-9b3c-c441b93d1277"
+ },
+ "max_answers": 100000,
+ "max_usd": 5.0,
+ "prices": {
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE": [
+   0.65,
+   0.0065,
+   3.35
+  ],
+  "zai-org/GLM-5.2-TEE": [
+   1.35,
+   0.135,
+   4.25
+  ],
+  "moonshotai/Kimi-K3.1-Pro-TEE": [
+   2.7,
+   0.27,
+   13.5
+  ]
+ },
+ "warm": [
+  "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE"
+ ]
+}

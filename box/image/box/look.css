@@ -1,0 +1,147 @@
+/* Sentinel look on bb: hide the machine room, keep the conversation. It sits in the page itself, not in a bb theme, so it stays whichever theme somebody picks. No colours of the page here: those belong to the theme. */
+
+html { --sentinel-mark: url("MARK"); --sentinel-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5'/%3E%3C/svg%3E"); }
+
+/* 1. While it works: only its own sentences and "Working...". The steps stay one tap away under "Worked for ...". */
+[data-timeline-row-list="top-level"] > [data-timeline-items] > :is(
+  [data-timeline-row-id*=":command:"], [data-timeline-row-id*=":work-summary:"], [data-timeline-row-id*=":op:"],
+  [data-timeline-row-id*=":reasoning:"], [data-timeline-row-id*=":thinking:"], [data-timeline-row-id*=":tool:"],
+  [data-timeline-row-id*=":file-change:"], [data-timeline-row-id*=":fileChange:"], [data-timeline-row-id*=":web-search:"]) { display: none !important; }
+/* The copy button only under the last answer, not under every sentence on the way. */
+[data-timeline-row-id*=":assistant:"]:has(~ [data-timeline-row-id]) [aria-label="Copy message"], [data-message-column="assistant"] [aria-label="Message actions"],
+[aria-label="Reply in side chat"], [aria-label="Start voice input"], [aria-label^="Voice input"] { display: none !important; }
+/* Find that bar by "Message actions", never by its Copy button: bb takes Copy out of a hidden bar, the bar came back, and the chat jumped 30 times a second. */
+[data-timeline-row-id*=":assistant:"]:has(~ [data-timeline-row-id]) [data-message-column="assistant"] > div:last-child:has([aria-label="Message actions"]) { display: none !important; }
+
+/* A new question starts further from the last answer (44 px) than its own answer does from it (36 px). That hidden bar used to hold the space open.
+   The space is inside the row, for every question but the first, so bb still measures long chats right. */
+[data-timeline-row-id*=":user"]:not([data-timeline-row-id$=":user-seed:1"]) > div { padding-top: 36px; }
+[data-testid="thread-unread-divider"] { display: none !important; } [data-scroll-landmark-id="thread-unread-divider"] { margin-top: -8px; }
+[data-timeline-row-id*=":turn"] button, [data-timeline-row-id*=":turn"] button * { color: var(--sc-soft) !important; opacity: 1 !important; }
+/* What went wrong in plain words (home.js picks them), not bb's title and the provider's code. */
+[data-timeline-row-id*=":error:"][data-sc-say] > div { display: none !important; }
+[data-timeline-row-id*=":error:"][data-sc-say]::before { content: attr(data-sc-say); display: block; padding: 12px 16px; border-radius: 14px; font-size: 15px; line-height: 1.5; color: var(--sc-ink); background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+
+body:has([data-timeline-items] > [data-sc-say]:last-child) [aria-label="Failed turn"] { display: none !important; }  /* the same news a second time */
+
+/* 2. Nothing that only a programmer needs. */
+[data-new-thread-footer], [data-follow-up-composer-footer], [data-thread-context-card], [aria-label^="Provider, model"] [data-promptbox-hide-compact], [data-nav-rail-item], [data-testid="app-nav-rail"] > div > [aria-label="More"],
+[data-footer-item="builtin:mobile"], [data-footer-item="builtin:report-bug"], #sidebar-footer-more,
+[aria-label^="Show right panel"], [aria-label="Show thread info panel"], [aria-label="Thread context"], [data-panel-new-tab], [aria-label="Previous tab"], [aria-label="Next tab"], [data-tab-pill-close] { display: none !important; }
+
+/* 3. The first screen (home.js draws it) and the typing box. Every colour comes from the theme somebody picked. */
+/* Some themes have a pale text colour of their own, so ours starts from a stronger one. Checked by video/settings_test.mjs: 4.5 to 1 or better in every theme. */
+html { --sc-ink: color-mix(in oklab, var(--foreground) 60%, black); --sc-soft: color-mix(in oklab, var(--sc-ink) 78%, var(--background)); } html.dark { --sc-ink: color-mix(in oklab, var(--foreground) 60%, white); }
+.sc-hero { display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--foreground); }
+.sc-mark { width: 44px; height: 44px; background: currentColor; -webkit-mask: var(--sentinel-mark) center / contain no-repeat; mask: var(--sentinel-mark) center / contain no-repeat; }
+.sc-private { margin: 0; text-align: center; font-size: 15px; line-height: 1.45; font-weight: 500; color: color-mix(in oklab, var(--sc-ink) 86%, var(--background)); }
+[data-testid="root-compose-compact-scroll-content"] > .sc-hero { padding: 0 20px; margin: auto 0; position: relative; top: calc(-1 * clamp(0px, 100dvh - 500px, 28px)); }  /* as much room above as below: the page starts 56 px down */
+[data-testid="root-compose-compact-leading-spacer"] { display: none !important; }  /* it pushed the recent chats off the first screen */
+@media (max-width: 767px) { .sc-hero .sc-private { margin-top: 18px; }
+  /* Phone: the mark with its line, and the box. Recent chats live in the side menu. */
+  [data-root-compose-mobile-recents] { display: none !important; } }
+@media (min-width: 768px) {
+  [data-testid="root-compose-compact-home"] { min-height: 92vh; justify-content: center; padding: 0 16px 7vh !important; max-width: 720px !important; }
+  .sc-hero { margin-bottom: 28px; } .sc-private { margin-top: 24px; }
+}
+form[data-promptbox] { border-radius: 20px !important; border-color: color-mix(in oklab, var(--foreground) 15%, var(--background)) !important; background: var(--background) !important; box-shadow: 0 1px 2px #0000000f, 0 10px 30px -14px #0000002e !important; transition: border-color .15s; }
+.dark form[data-promptbox] { background: color-mix(in oklab, var(--foreground) 5%, var(--background)) !important; }
+form[data-promptbox]:focus-within { border-color: color-mix(in oklab, var(--foreground) 32%, var(--background)) !important; }
+/* What you type and what you read are the same size: 15 px, and 16 px on a phone (an iPhone zooms in on anything smaller). */
+form[data-promptbox] .ProseMirror, form[data-promptbox] [data-promptbox-editor-scroll] { font-size: var(--sc-text); } :root { --sc-text: 15px; } @media (max-width: 767px) { :root { --sc-text: 16px; } }
+[data-timeline-items] { --text-sm: var(--sc-text); }
+/* Hello: a tao made of light, out of focus, blooms once when the page opens and fades. home.js puts it there and takes it away. */
+.sc-tao { position: fixed; z-index: 40; pointer-events: none; transform: translate(-50%, -50%); mix-blend-mode: multiply; opacity: .38; }
+.dark .sc-tao { mix-blend-mode: screen; opacity: .85; }
+.sc-tao svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; will-change: opacity, transform; fill: var(--sc-ink); }
+.sc-tao svg:first-child { filter: blur(50px); animation: sc-halo 3.4s ease-out both; }
+.sc-tao svg:last-child { filter: blur(12px); animation: sc-core 3.4s ease-out both; }
+@keyframes sc-halo { 0% { opacity: 0; transform: scale(.82); } 32% { opacity: .65; } 55% { opacity: .5; } 100% { opacity: 0; transform: scale(1.14); } }
+@keyframes sc-core { 0%, 10% { opacity: 0; transform: scale(.9); } 42% { opacity: .44; } 82%, 100% { opacity: 0; transform: scale(1.05); } }
+/* While the page loads (home.js). bb's own grey blocks never show. */
+.sc-load { position: fixed; inset: 0; z-index: 50; background: var(--background); transition: opacity .4s; } .sc-go { opacity: 0 !important; transition: opacity .4s; }
+.sc-wait { z-index: 51; left: 50%; top: 42%; width: 360px; height: 360px; } .sc-late { z-index: 51; transition: left .8s cubic-bezier(.2,.7,.2,1), top .8s cubic-bezier(.2,.7,.2,1), width .8s, height .8s; }
+.sc-wait svg:first-child { animation: sc-show-halo .6s .15s ease-out both, sc-breathe-halo 1.5s .75s ease-in-out infinite alternate; } .sc-wait svg:last-child { animation: sc-show-core .6s .15s ease-out both, sc-breathe-core 1.5s .75s ease-in-out infinite alternate; }
+.sc-late svg { animation-delay: -1.3s !important; }
+@keyframes sc-show-halo { from { opacity: 0; } to { opacity: .62; } } @keyframes sc-breathe-halo { from { opacity: .62; } to { opacity: .34; } } @keyframes sc-show-core { from { opacity: 0; } to { opacity: .43; } } @keyframes sc-breathe-core { from { opacity: .43; } to { opacity: .2; } }
+[data-testid="route-loading-skeleton"] { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .sc-tao { display: none; } .sc-wait { display: block; } .sc-wait svg { animation: none !important; opacity: .4; } }
+form[data-promptbox] .ProseMirror [data-placeholder]::before, form[data-promptbox] .ProseMirror [data-placeholder]::after { color: color-mix(in oklab, var(--sc-ink) 76%, var(--background)) !important; }
+form[data-promptbox] [data-provider-logo], form[data-promptbox] span:has(> [data-provider-logo]) { display: none !important; }
+/* bb marks this button's colours !important inside a css layer, and only an earlier layer beats that: so ours go in "base". */
+@layer base {
+  [data-promptbox-send-menu] { background: transparent !important; }
+  [data-promptbox-submit-group] [data-promptbox-submit-action] { width: 36px !important; height: 36px !important; padding: 0 !important; border-radius: 99px !important; opacity: 1 !important; background: color-mix(in oklab, var(--foreground) 13%, var(--background)) !important; color: color-mix(in oklab, var(--foreground) 60%, var(--background)) !important; }
+  [data-promptbox-submit-group] [data-promptbox-submit-action][aria-label^="Submit"]:not(:disabled) { background: var(--sc-ink) !important; color: var(--background) !important; }
+}
+[data-promptbox-send-menu] > [aria-label="Send options"] { display: none !important; }
+[data-promptbox-submit-action]:is([aria-label^="Submit"], [aria-label^="Enter a prompt"]) svg { display: none; }
+[data-promptbox-submit-action]:is([aria-label^="Submit"], [aria-label^="Enter a prompt"])::after { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--sentinel-up) center / contain no-repeat; mask: var(--sentinel-up) center / contain no-repeat; }
+/* The agent's own logo says nothing to anyone. */
+[data-sidebar="sidebar"] span:has(> span > [data-provider-logo]) { display: none !important; }
+/* One side bar, not two, and no second set of back and forward buttons. */
+[data-testid="sidebar-navigation-rail"], [data-sidebar="sidebar"] .bg-surface-recessed { background: transparent !important; border-color: transparent !important; }
+[data-state="expanded"] [data-testid="app-nav-rail"] [aria-label="Home"], [aria-label="Go back"], [aria-label="Go forward"] { display: none !important; }
+/* A file is open: one way out, and it says so. */
+[aria-label^="Hide right panel"] { width: auto !important; padding: 0 12px !important; }
+[aria-label^="Hide right panel"] svg { display: none; }
+[aria-label^="Hide right panel"]::after { content: "Close"; font-size: 14px; font-weight: 600; }
+/* 4. Settings: our own page (settings.js). */
+.sc-set { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0007; color: var(--foreground); }
+.sc-set[hidden] { display: none; }
+.sc-set-card { width: min(560px, 100%); max-height: min(760px, 88dvh); overflow-y: auto; overscroll-behavior: contain; padding: 8px 28px 28px; border-radius: 24px; background: var(--background); outline: none; box-shadow: 0 30px 80px -20px #0009; }
+.sc-set header { position: sticky; top: -8px; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -8px 0 0; padding: 14px 0 6px; background: var(--background); }
+.sc-set h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.sc-set-close { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 99px; } .sc-set-close svg { width: 20px; height: 20px; }
+.sc-set section { padding: 18px 0 0; } .sc-set section + section { margin-top: 26px; padding-top: 24px; border-top: 1px solid color-mix(in oklab, var(--foreground) 12%, var(--background)); }
+.sc-set h2 { font-size: 16px; font-weight: 600; } .sc-set p { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--sc-soft); }
+.sc-set button { cursor: pointer; } .sc-set button:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.sc-set-close:hover, .sc-old button:hover { background: color-mix(in oklab, var(--foreground) 9%, var(--background)); }
+.sc-set textarea { display: block; width: 100%; min-height: 120px; margin-top: 12px; padding: 14px 16px; resize: none; border-radius: 16px; border: 1px solid color-mix(in oklab, var(--foreground) 24%, var(--background)); background: color-mix(in oklab, var(--foreground) 4%, var(--background)); font: inherit; font-size: 16px; line-height: 1.5; outline: none; }
+.sc-set textarea:focus { border-color: color-mix(in oklab, var(--foreground) 55%, var(--background)); }
+.sc-set textarea::placeholder { color: var(--sc-soft); opacity: 1; }
+.sc-set .sc-saved { min-height: 22px; margin: 6px 4px 0; font-size: 14px; }
+.sc-old div { display: flex; align-items: center; gap: 12px; min-height: 52px; } .sc-old span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.sc-old button { flex: none; height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid color-mix(in oklab, var(--foreground) 22%, var(--background)); font-size: 14px; }
+@media (max-width: 767px) { .sc-set { background: var(--background); place-items: stretch; } .sc-set-card { max-height: none; height: 100dvh; padding: 0 20px 40px; border-radius: 0; box-shadow: none; } .sc-set header { top: 0; } }
+/* 5. The side menu: new chat, your chats, settings. */
+[data-sidebar="content"] :is([aria-label^="New thread in"], [aria-label="Chats actions"]) { display: none !important; }
+@media (max-width: 767px) {
+  [data-testid="app-nav-rail"] [aria-label="Home"] { display: none !important; }
+  [data-sidebar="sidebar"] [aria-label^="Settings"] { position: relative; overflow: visible; } [data-sidebar="sidebar"] [aria-label^="Settings"]::after { content: "Settings"; position: absolute; left: 100%; top: 0; height: 100%; display: flex; align-items: center; padding: 0 60px 0 28px; font-size: 16px; font-weight: 500; }
+  [data-sidebar-mobile-backdrop][data-state="open"] { background: color-mix(in oklab, var(--background) 86%, transparent) !important; }
+}
+[data-sidebar="content"] [data-sidebar="group-label"], [data-sidebar="content"] [data-sidebar="group-label"] * { color: var(--sc-soft) !important; }
+[data-sidebar="content"] [data-sidebar="group-label"] svg { display: none; }
+/* 6. A card for every file it made (files.js). Its height never changes, so the chat does not move when the picture arrives. */
+.sc-files { container-type: inline-size; display: grid; gap: 10px; margin: 14px 0 4px; max-width: 560px; }
+.sc-file { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; border: 1px solid color-mix(in oklab, var(--foreground) 15%, var(--background)); background: color-mix(in oklab, var(--foreground) 3%, var(--background)); }
+.sc-file-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; text-align: left; cursor: pointer; border-radius: 10px; }
+.sc-pic { flex: none; width: 58px; height: 76px; display: grid; place-items: center; overflow: hidden; border-radius: 7px; background: #fff; color: #555; box-shadow: 0 0 0 1px #0002, 0 2px 8px #0001; } .sc-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; } .sc-pic svg { width: 26px; height: 26px; }
+.sc-file-open > span:last-child { min-width: 0; display: grid; gap: 2px; } .sc-file b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-ink); } .sc-file small { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-soft); }
+.sc-save { flex: none; display: flex; gap: 8px; } .sc-save a { height: 40px; display: grid; place-items: center; padding: 0 16px; border-radius: 99px; font-size: 14px; font-weight: 600; white-space: nowrap; border: 1px solid color-mix(in oklab, var(--foreground) 22%, var(--background)); color: var(--sc-ink); } .sc-save a:first-child { background: var(--sc-ink); color: var(--background); border-color: transparent; }
+.sc-file :is(button, a):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+/* Narrow chat, on a phone or with a file open beside it: buttons under the name. */
+@container (max-width: 500px) { .sc-file { position: relative; display: block; } .sc-file-open { width: 100%; align-items: flex-start; } .sc-pic { width: 80px; height: 106px; } .sc-file-open > span:last-child { padding-top: 4px; } .sc-save { position: absolute; left: 106px; bottom: 12px; } }
+@container (max-width: 335px) { .sc-pic { width: 64px; } .sc-save { left: 90px; gap: 6px; } .sc-save a { padding: 0 11px; font-size: 13px; } }
+/* 7. While it works (race() in home.js): one round is 4.5 s, the time a word stays. */
+[data-sc-busy] { min-height: 44px !important; gap: 10px; font-size: 15px !important; }
+.sc-orb { zoom: .77; position: relative; flex: none; width: 44px; height: 44px; color: var(--sc-ink); }
+.sc-orb > svg { position: absolute; inset: 12px; width: 20px; height: 20px; fill: currentColor; animation: sc-sun 4.5s var(--at) ease-in-out infinite; }
+.sc-orb::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(closest-side, currentColor, transparent); opacity: 0; animation: sc-flare 4.5s var(--at) ease-out infinite; }
+.sc-rings { position: absolute; inset: 0; animation: sc-dive 4.5s var(--at) ease-in-out infinite; } .sc-rings > span { position: absolute; inset: 0; transform: rotate(var(--r)); }
+.sc-rings i { position: absolute; left: 0; top: 0; width: calc(4.6px - var(--n) * .7px); height: calc(4.6px - var(--n) * .7px); border-radius: 50%; background: color-mix(in srgb, currentColor calc(100% - var(--n) * 19%), transparent); offset-path: path("M1 22a21 8 0 1 1 42 0a21 8 0 1 1 -42 0"); offset-rotate: 0deg; animation: sc-race 2.1s linear infinite, sc-depth 2.1s linear infinite; animation-delay: calc(var(--d) + var(--n) * 38ms - 2.1s); }
+@keyframes sc-race { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes sc-depth { 0%, 50%, 100% { scale: .8; opacity: .75; } 25% { scale: .5; opacity: .3; } 75% { scale: 1.15; opacity: 1; } }
+@keyframes sc-dive { 0% { transform: scale(.08) rotate(200deg); opacity: 0; } 9% { transform: scale(1.06) rotate(360deg); opacity: 1; } 13%, 86% { transform: scale(1) rotate(360deg); opacity: 1; } 86.01% { transform: scale(1) rotate(0); } 98% { transform: scale(.1) rotate(190deg); opacity: 1; } 100% { transform: scale(.08) rotate(200deg); opacity: 0; } }
+@keyframes sc-sun { 0% { transform: scale(1.5); } 10%, 88% { transform: scale(1); } 50% { transform: scale(.92); } 96% { transform: scale(.8); } 100% { transform: scale(1.5); } }
+@keyframes sc-flare { 0% { opacity: .55; transform: scale(.5); } 16%, 98% { opacity: 0; transform: scale(1.5); } 100% { opacity: .55; transform: scale(.5); } }
+@media (prefers-reduced-motion: reduce) { .sc-orb, .sc-orb * , .sc-orb::before { animation: none !important; } .sc-rings { display: none; } }
+/* 9. Burn (burn.js) */
+.sc-burn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px 0 9px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--sc-soft); cursor: pointer; transition: background .15s, color .15s; } .sc-burn svg { width: 16px; height: 16px; }
+.sc-burn:hover { background: color-mix(in oklab, var(--foreground) 8%, var(--background)); color: var(--sc-ink); } .sc-burn:focus-visible, .sc-ask button:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.sc-ask { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: #0007; color: var(--foreground); } .sc-ask[hidden], .sc-ask button[hidden] { display: none; }
+.sc-ask > div { width: min(380px, 100%); padding: 26px 24px 20px; border-radius: 24px; background: var(--background); box-shadow: 0 30px 80px -20px #0009; } .sc-ask h2 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; } .sc-ask p { margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--sc-soft); }
+.sc-ask > div > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 22px; } .sc-ask button { height: 46px; border-radius: 99px; font-size: 15px; font-weight: 600; cursor: pointer; border: 1px solid color-mix(in oklab, var(--foreground) 18%, var(--background)); } .sc-ask button:last-child { background: var(--sc-ink); color: var(--background); border-color: transparent; }
+.sc-ash { animation: sc-ash .62s cubic-bezier(.4, 0, .6, 1) both; } @keyframes sc-ash { to { opacity: 0; filter: blur(9px); transform: translateY(-16px) scale(.98); } } .sc-burning .sc-files, .sc-burning [data-sc-busy] { opacity: 0; transition: opacity .3s; }
+@media (max-width: 767px) { .sc-burn { width: 40px; height: 40px; padding: 0; justify-content: center; } .sc-burn span { display: none; } .sc-burn svg { width: 19px; height: 19px; } }

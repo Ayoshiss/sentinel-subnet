@@ -1,0 +1,12 @@
+[Unit]
+Description=What may come in and where the agent may go
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+After=systemd-sysusers.service local-fs.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/lib/sentinel-box/walls.nft
+[Install]
+WantedBy=multi-user.target

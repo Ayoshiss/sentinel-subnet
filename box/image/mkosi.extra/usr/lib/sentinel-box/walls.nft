@@ -1,0 +1,18 @@
+flush ruleset
+table inet box {
+  chain in {
+    type filter hook input priority 0; policy drop;
+    iif lo accept
+    ct state established,related accept
+    tcp dport 443 accept
+    udp sport 67 udp dport 68 accept
+    meta l4proto { icmp, ipv6-icmp } accept
+  }
+  chain out {
+    type filter hook output priority 0; policy accept;
+    # The agent has one way out: our door to Tor on 9060. No names looked up, no Tor behind the door's back, nothing direct.
+    oif != lo meta skuid 1500 reject
+    oif lo meta skuid 1500 meta l4proto { tcp, udp } th dport { 53, 443, 5353, 5355, 9050 } reject
+  }
+  chain forward { type filter hook forward priority 0; policy drop; }
+}

@@ -1,0 +1,6 @@
+# Only for the agent, only from inside.
+SocksPort 127.0.0.1:9050
+ClientOnly 1
+DataDirectory /run/box-tor
+Log notice stdout
+SafeLogging 1

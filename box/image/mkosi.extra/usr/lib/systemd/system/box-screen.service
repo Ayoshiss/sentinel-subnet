@@ -1,0 +1,47 @@
+[Unit]
+Description=bb and the agent
+Requires=box-pass.service home-you.mount box-walls.service
+After=box-pass.service home-you.mount box-walls.service box-ai.service
+[Service]
+User=you
+EnvironmentFile=/run/box-pass/env
+Environment=HOME=/home/you LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR=/tmp/you BB_TELEMETRY=false PI_OFFLINE=1 PI_TELEMETRY=0 SEALED_AI=http://127.0.0.1:8802/v1
+Environment=http_proxy=http://127.0.0.1:9060 https_proxy=http://127.0.0.1:9060 HTTP_PROXY=http://127.0.0.1:9060 HTTPS_PROXY=http://127.0.0.1:9060 no_proxy=127.0.0.1,localhost NO_PROXY=127.0.0.1,localhost NODE_USE_ENV_PROXY=1
+InaccessiblePaths=-/run/systemd/resolve -/run/dbus
+WorkingDirectory=/home/you
+RuntimeDirectory=box-screen
+RuntimeDirectoryMode=0755
+ExecStart=/bin/sh /usr/lib/sentinel-box/screen.sh bb-app --server-bind-host 127.0.0.1 --no-in-app-updates
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=~@mount @module @reboot @swap @raw-io @cpu-emulation @obsolete bpf perf_event_open userfaultfd io_uring_setup process_vm_readv process_vm_writev
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ProtectSystem=strict
+ReadWritePaths=/home/you
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=/dev/ptmx rw
+DeviceAllow=char-pts rw
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LimitCORE=0
+TasksMax=2000
+MemoryMax=75%
+StandardOutput=journal
+StandardError=journal
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+[Unit]
+Description=The person's files, in memory only
+[Mount]
+What=tmpfs
+Where=/home/you
+Type=tmpfs
+Options=uid=1500,gid=1500,mode=0700,size=50%,nosuid,nodev
+[Install]
+WantedBy=local-fs.target

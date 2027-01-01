@@ -1,0 +1,13 @@
+#!/bin/bash
+# No way in: root is locked, no login prompts, nothing that listens but the door.
+set -euo pipefail
+mkdir -p /home/you
+usermod -L root; passwd -l root >/dev/null
+systemctl mask getty@.service serial-getty@.service console-getty.service debug-shell.service emergency.service rescue.service
+# these want to write to a TPM we do not use
+for u in /usr/lib/systemd/system/systemd-pcrlock-*.service /usr/lib/systemd/system/systemd-tpm2-setup*.service; do [ -e "$u" ] && systemctl mask "$(basename "$u")"; done
+systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service tmp.mount home-you.mount box-walls.service box-pass.service box-ai.service box-screen.service box-proof.service box-door.service box-key.service box-tor.service box-away.service
+systemctl mask tor.service tor@default.service  # the package's own start; ours is box-tor
+# nothing in here needs to become root on the way
+find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -exec chmod ug-s {} +
+[ -z "$(find / -xdev -type f -perm /6000)" ]

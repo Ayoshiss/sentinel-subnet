@@ -1,0 +1,28 @@
+[Unit]
+Description=Gets the key for the sealed AI, after the chip has proved what runs here
+Requires=box-walls.service
+Wants=network-online.target
+After=network-online.target box-walls.service
+[Service]
+Group=ai
+ExecStart=/opt/python/bin/python -I /usr/lib/sentinel-box/key.py
+RuntimeDirectory=box-key
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_CHOWN
+LimitCORE=0
+StandardOutput=journal+console
+StandardError=journal+console
+[Install]
+WantedBy=multi-user.target

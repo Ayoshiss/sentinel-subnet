@@ -1,0 +1,17 @@
+/* Chat tabs, computer only. The strip is the header row; the open tab has the page's own colour, like in a browser. */
+.sc-tabs, .sc-tabs-top { display: none; } @media (min-width: 768px) {
+header:has(.sc-tabs), .sc-tabs-top { background: color-mix(in oklab, var(--foreground) 5%, var(--background)) !important; border-bottom-color: transparent !important; }
+.sc-tabs-top { display: flex; position: absolute; inset: 0 0 auto; z-index: 20; height: var(--bb-app-chrome-row-height); padding: 0 16px; }
+.pointer-events-auto:has(> .sc-tabs) { flex: 1 1 auto; } .sc-tabs + div:has(.bb-thread-title) { display: none; }
+.sc-tabs { display: flex; flex: 1 1 auto; min-width: 0; height: var(--bb-app-chrome-row-height); align-items: flex-end; gap: 2px; margin-left: -8px; overflow: hidden; }
+.sc-tab { position: relative; display: flex; align-items: center; flex: 0 1 210px; min-width: 30px; height: 38px; container-type: inline-size; padding-right: 6px; border-radius: 12px 12px 0 0; font-size: 13px; font-weight: 500; color: var(--sc-soft); } .sc-tab.on { min-width: 110px; }
+.sc-tab a { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; padding-left: 14px; color: inherit; text-decoration: none; outline: 0; border-radius: inherit; cursor: pointer; } .sc-tab a:focus-visible { box-shadow: inset 0 0 0 2px var(--sc-soft); }
+.sc-tab span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.sc-tab:hover { background: color-mix(in oklab, var(--foreground) 9%, var(--background)); } .sc-tab.on { background: var(--background); color: var(--sc-ink); }
+.sc-tab + .sc-tab:not(.on)::before { content: ""; position: absolute; left: -1px; top: 11px; height: 16px; width: 1px; background: color-mix(in oklab, var(--foreground) 18%, var(--background)); } .sc-tab.on + .sc-tab::before { display: none; }
+.sc-tab button, .sc-tabs > button { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; color: inherit; cursor: pointer; } .sc-tab button:hover, .sc-tabs > button:hover { background: color-mix(in oklab, var(--foreground) 14%, var(--background)); } .sc-tab button:focus-visible, .sc-tabs > button:focus-visible { outline: 2px solid var(--sc-soft); outline-offset: -2px; }
+.sc-tab svg, .sc-tabs > button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .sc-tab:not(.on) button { position: absolute; right: 6px; opacity: 0; background: color-mix(in oklab, var(--foreground) 9%, var(--background)); } .sc-tab:not(.on):hover button, .sc-tab:not(.on) button:focus-visible { opacity: 1; }
+.sc-tabs > button { width: 30px; height: 30px; margin: 0 0 4px 4px; color: var(--sc-soft); }
+.sc-tab i { flex: none; width: 7px; height: 7px; margin-right: 8px; border-radius: 99px; background: var(--sc-ink); } .sc-tab.busy i { animation: sc-tabbusy 1.4s ease-in-out infinite; } @keyframes sc-tabbusy { 50% { opacity: .25; } }
+@container (max-width: 90px) { .sc-tab a { padding-left: 9px; } .sc-tab i { margin-right: 5px; } .sc-tab:not(.on) button { display: none; } }  /* many tabs: the first letters matter more than the cross; a middle click still closes */
+@media (prefers-reduced-motion: reduce) { .sc-tab.busy i { animation: none; opacity: .55; } } }

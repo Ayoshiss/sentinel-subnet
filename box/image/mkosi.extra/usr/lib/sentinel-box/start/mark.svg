@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- The mark alone, transparent background, for slides, favicons and
+       anywhere the rounded-square container is supplied by the surface. -->
+  <g transform="translate(12,12) scale(0.886) translate(-62,-62)">
+    <g stroke="#D9D6CE" stroke-width="13" stroke-linecap="round" fill="none">
+      <path d="M115 85 V62 M150 85 V62 M185 85 V62"/>
+      <path d="M115 215 V238 M150 215 V238 M185 215 V238"/>
+      <path d="M85 115 H62 M85 150 H62 M85 185 H62"/>
+      <path d="M215 115 H238 M215 150 H238 M215 185 H238"/>
+      <rect x="85" y="85" width="130" height="130" rx="20" stroke-width="14"/>
+    </g>
+    <g fill="#D9D6CE">
+      <circle cx="150" cy="138" r="20"/>
+      <path d="M141 151 L136 182 H164 L159 151 Z"/>
+    </g>
+  </g>
+</svg>

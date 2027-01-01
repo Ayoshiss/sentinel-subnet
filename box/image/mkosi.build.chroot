@@ -1,0 +1,27 @@
+#!/bin/bash
+# Puts Node, bb, Pi and the Python file tools in place, then our own changes. Everything downloaded is pinned: Node and the wheels by hash,
+# the npm packages by version and date, and the finished tree by one hash (tree.sha256), so a changed package stops the build.
+set -euo pipefail
+src=/work/src/box; NODE=26.15.1; B=/build-node
+mkdir -p $B /opt/node/lib /opt/python "$DESTDIR/opt" "$DESTDIR/usr/local/bin" "$DESTDIR/usr/local/share/box" "$DESTDIR/usr/lib/sentinel-box"
+curl -fsSL -o /tmp/node.tar.xz https://nodejs.org/dist/v$NODE/node-v$NODE-linux-x64.tar.xz
+grep " node-v$NODE-linux-x64.tar.xz\$" $src/pins/node.sha256 | sed 's# .*#  /tmp/node.tar.xz#' | sha256sum -c -
+tar xJf /tmp/node.tar.xz -C $B --strip-components=1
+export PATH=$B/bin:$PATH HOME=/tmp/npm-home npm_config_cache=/tmp/npm-cache; mkdir -p $HOME
+npm install -g --prefix /opt/node --no-audit --no-fund --before=2026-12-30T12:00:00.000Z --allow-scripts=better-sqlite3,node-pty,@parcel/watcher,fs-native-extensions bb-app@0.52.1 @earendil-works/pi-coding-agent@1.12.0
+cp $B/bin/node /opt/node/bin/node
+# parts for other systems
+find /opt/node/lib -type d -path '*/prebuilds/*' \( -name 'win32*' -o -name 'darwin*' -o -name 'android*' -o -name 'ios*' -o -name 'linux-arm*' \) -prune -exec rm -rf {} +
+find /opt/node/lib -type f -path '*/prebuilds/*' \( -name 'win32*' -o -name 'darwin*' -o -name 'linux-arm*' \) -delete
+python3 -m venv /opt/python
+/opt/python/bin/pip install --quiet --no-cache-dir --disable-pip-version-check --no-compile --require-hashes --only-binary=:all: -r $src/pins/python.txt
+(cd /opt; find node python -type f -not -name '*.pyc' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum; find node python -type l -printf '%p -> %l\n' | LC_ALL=C sort) > /tmp/tree.txt
+sum=$(sha256sum < /tmp/tree.txt | cut -d' ' -f1); echo "tree of downloaded parts: $sum"
+if [ -s $src/pins/tree.sha256 ]; then [ "$sum" = "$(cat $src/pins/tree.sha256)" ] || { echo "the downloaded parts are not the pinned ones" >&2; exit 1; }; else echo "NOT PINNED YET: put it in pins/tree.sha256"; fi
+# our look and our changes to bb
+mkdir -p /tmp/box; cp -R $src/box/* /tmp/box/; /opt/python/bin/python -B /tmp/box/patch.py
+/opt/python/bin/python -m compileall -f -q --invalidation-mode unchecked-hash /opt/python/lib
+cp -a /opt/node /opt/python "$DESTDIR/opt/"
+install -m 644 /tmp/box/AGENTS.md /tmp/box/pages.py /tmp/box/burn.py "$DESTDIR/usr/local/share/box/"; install -m 755 /tmp/box/start.sh /tmp/box/setup.sh "$DESTDIR/usr/local/bin/"; install -m 755 /tmp/box/paper.py "$DESTDIR/usr/local/bin/paper"
+for x in node bb bb-app pi; do ln -s /opt/node/bin/$x "$DESTDIR/usr/local/bin/$x"; done; printf '#!/bin/sh\nexec /opt/python/bin/python3 "$@"\n' > "$DESTDIR/usr/local/bin/python3"; chmod 755 "$DESTDIR/usr/local/bin/python3"
+install -m 644 $src/ai/now.py "$DESTDIR/usr/lib/sentinel-box/ai.py"; install -m 644 $src/ai/sealed_ai.py $src/ai/config.json "$DESTDIR/usr/lib/sentinel-box/"

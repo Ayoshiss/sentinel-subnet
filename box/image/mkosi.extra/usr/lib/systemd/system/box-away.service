@@ -1,0 +1,32 @@
+[Unit]
+Description=The agent's door to Tor
+Requires=box-walls.service
+Wants=network-online.target
+After=box-walls.service box-tor.service
+[Service]
+User=away
+ExecStart=/opt/node/bin/node /usr/lib/sentinel-box/away.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=~@mount @module @reboot @swap @raw-io @cpu-emulation @obsolete bpf perf_event_open userfaultfd io_uring_setup process_vm_readv process_vm_writev
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateTmp=yes
+PrivateDevices=yes
+LimitCORE=0
+CapabilityBoundingSet=
+StandardOutput=journal
+StandardError=journal
+[Install]
+WantedBy=multi-user.target
